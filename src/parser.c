@@ -384,19 +384,24 @@ static ParserStatus evaluate_node(const Parser *p, int n,
             case F_SIN: *result = sin(a); break;
             case F_COS: *result = cos(a); break;
             case F_TAN: *result = tan(a); break;
+
             case F_LN:
                 if(a <= 0) return PARSER_DOMAIN;
                 *result = log(a);
                 break;
+
             case F_LOG:
                 if(a <= 0) return PARSER_DOMAIN;
                 *result = log10(a);
                 break;
+
             case F_EXP: *result = exp(a); break;
+
             case F_SQRT:
                 if(a < 0) return PARSER_DOMAIN;
                 *result = sqrt(a);
                 break;
+
             case F_ABS: *result = fabs(a); break;
             default: return PARSER_SYNTAX;
         }
@@ -513,8 +518,6 @@ static int differentiate_node(Parser *p, int n, int depth)
 
             db = differentiate_node(p, b, depth + 1);
 
-            /* d(u^v) = u^v * (v' ln(u) + v*u'/u) */
-
             one = function_node(p, F_LN, a);
             one = binary(p, N_MUL, db, one);
 
@@ -549,8 +552,7 @@ static int differentiate_node(Parser *p, int n, int depth)
                     return binary(p, N_MUL, one, da);
 
                 case F_LN:
-                    one = binary(p, N_DIV, da, a);
-                    return one;
+                    return binary(p, N_DIV, da, a);
 
                 case F_LOG:
                     one = number(p, 10);
@@ -594,6 +596,41 @@ int parser_differentiate(Parser *p, int root)
 }
 
 /* Expression formatting */
+
+static int format_number(char *buffer, size_t size, double value)
+{
+    if(!isfinite(value) || fabs(value) > 9000000000.0)
+        return 0;
+
+    int negative = value < 0;
+
+    long long scaled =
+        (long long)(fabs(value) * 1000000.0 + 0.5);
+
+    long long whole = scaled / 1000000;
+    long long fraction = scaled % 1000000;
+
+    if(fraction == 0)
+    {
+        snprintf(buffer, size, "%s%lld",
+                 negative ? "-" : "", whole);
+        return 1;
+    }
+
+    char decimal[16];
+
+    snprintf(decimal, sizeof(decimal), "%06lld", fraction);
+
+    int length = (int)strlen(decimal);
+
+    while(length > 0 && decimal[length - 1] == '0')
+        decimal[--length] = '\0';
+
+    snprintf(buffer, size, "%s%lld.%s",
+             negative ? "-" : "", whole, decimal);
+
+    return 1;
+}
 
 static int precedence(const ParserNode *node)
 {
@@ -643,8 +680,12 @@ static int format_node(const Parser *p, int n, char *buffer,
     switch(node->type)
     {
         case N_NUMBER:
-            snprintf(temp, sizeof(temp), "%.8g", node->value);
-            if(!append_text(buffer, size, used, temp)) return 0;
+            if(!format_number(temp, sizeof(temp), node->value))
+                return 0;
+
+            if(!append_text(buffer, size, used, temp))
+                return 0;
+
             break;
 
         case N_X:
@@ -653,8 +694,10 @@ static int format_node(const Parser *p, int n, char *buffer,
 
         case N_NEG:
             if(!append_text(buffer, size, used, "-")) return 0;
+
             if(!format_node(p, node->left, buffer, size, used,
                             own, depth + 1)) return 0;
+
             break;
 
         case N_FUNC:
@@ -680,6 +723,7 @@ static int format_node(const Parser *p, int n, char *buffer,
                             0, depth + 1)) return 0;
 
             if(!append_text(buffer, size, used, ")")) return 0;
+
             break;
         }
 
@@ -708,6 +752,7 @@ static int format_node(const Parser *p, int n, char *buffer,
 
             if(!format_node(p, node->right, buffer, size, used,
                             right_precedence, depth + 1)) return 0;
+
             break;
         }
     }
