@@ -138,8 +138,33 @@ static void calculate(void)
         parser_evaluate(&parser, root, 2.0, &answer);
 
     if(status == PARSER_OK)
-        snprintf(result_text, sizeof(result_text),
-                 "Result: %.10g", answer);
+    {
+        if(!isfinite(answer) || fabs(answer) > 9000000000.0)
+        {
+            strcpy(result_text, "Result out of range");
+        }
+        else
+        {
+            long long scaled =
+                (long long)(fabs(answer) * 1000000.0 + 0.5);
+
+            long long whole = scaled / 1000000;
+            long long fraction = scaled % 1000000;
+
+            snprintf(result_text, sizeof(result_text),
+                     "%sResult: %lld.%06lld",
+                     answer < 0 ? "-" : "",
+                     whole, fraction);
+
+            int length = strlen(result_text);
+
+            while(length > 0 && result_text[length - 1] == '0')
+                result_text[--length] = '\0';
+
+            if(length > 0 && result_text[length - 1] == '.')
+                result_text[--length] = '\0';
+        }
+    }
     else if(status == PARSER_DIV_ZERO)
         strcpy(result_text, "Division by zero");
     else if(status == PARSER_DOMAIN)
