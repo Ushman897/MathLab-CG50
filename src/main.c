@@ -16,6 +16,7 @@
 #define BORDER   C_RGB(35, 75, 100)
 
 #define INPUT_SIZE 64
+#define RESULT_SIZE 128
 
 typedef enum {
     EQUATION, DIFFERENTIATE, INTEGRATE,
@@ -35,7 +36,7 @@ static const char *descriptions[] = {
 
 static Parser parser;
 static char input[INPUT_SIZE];
-static char result_text[64];
+static char result_text[RESULT_SIZE];
 static int show_result;
 
 static void background(void)
@@ -175,6 +176,37 @@ static void calculate(void)
     show_result = 1;
 }
 
+static void differentiate(void)
+{
+    int root = parser_parse(&parser, input);
+
+    if(root < 0)
+    {
+        snprintf(result_text, sizeof(result_text),
+                 "Invalid expression at %d",
+                 parser.error_position + 1);
+        show_result = 1;
+        return;
+    }
+
+    int derivative = parser_differentiate(&parser, root);
+
+    if(derivative < 0)
+    {
+        strcpy(result_text, "Cannot differentiate expression");
+        show_result = 1;
+        return;
+    }
+
+    if(!parser_format(&parser, derivative,
+                      result_text, sizeof(result_text)))
+    {
+        strcpy(result_text, "Result too complicated");
+    }
+
+    show_result = 1;
+}
+
 static void draw_expression(void)
 {
     background();
@@ -197,7 +229,70 @@ static void draw_expression(void)
     dupdate();
 }
 
-static void expression_screen(void)
+static void draw_differentiation(void)
+{
+    background();
+
+    dtext(12, 49, CYAN, "SYMBOLIC DIFFERENTIATION");
+    dtext(12, 67, MUTED, "Enter f(x):");
+
+    drect(12, 86, 371, 114, PANEL);
+    dtext(18, 96, WHITE,
+          input[0] ? input : "Enter expression...");
+
+    dtext(12, 127, MUTED, "Derivative: df/dx");
+
+    if(show_result)
+    {
+        dtext(12, 148, CYAN, result_text);
+    }
+
+    dtext(12, 169, MUTED, "EXE: differentiate  DEL: erase");
+
+    footer();
+    dupdate();
+}
+
+static void input_key(int key)
+{
+    switch(key)
+    {
+        case KEY_0: append("0"); break;
+        case KEY_1: append("1"); break;
+        case KEY_2: append("2"); break;
+        case KEY_3: append("3"); break;
+        case KEY_4: append("4"); break;
+        case KEY_5: append("5"); break;
+        case KEY_6: append("6"); break;
+        case KEY_7: append("7"); break;
+        case KEY_8: append("8"); break;
+        case KEY_9: append("9"); break;
+
+        case KEY_XOT: append("x"); break;
+
+        case KEY_ADD: append("+"); break;
+        case KEY_SUB: append("-"); break;
+        case KEY_NEG: append("-"); break;
+        case KEY_MUL: append("*"); break;
+        case KEY_DIV: append("/"); break;
+        case KEY_POWER: append("^"); break;
+        case KEY_SQUARE: append("^2"); break;
+
+        case KEY_DOT: append("."); break;
+        case KEY_LEFTP: append("("); break;
+        case KEY_RIGHTP: append(")"); break;
+
+        case KEY_SIN: append("sin("); break;
+        case KEY_COS: append("cos("); break;
+        case KEY_TAN: append("tan("); break;
+        case KEY_LN: append("ln("); break;
+        case KEY_LOG: append("log("); break;
+
+        default: break;
+    }
+}
+
+static void expression_screen(int differentiation)
 {
     input[0] = '\0';
     result_text[0] = '\0';
@@ -205,7 +300,10 @@ static void expression_screen(void)
 
     while(1)
     {
-        draw_expression();
+        if(differentiation)
+            draw_differentiation();
+        else
+            draw_expression();
 
         key_event_t event = getkey();
         int key = event.key;
@@ -216,12 +314,18 @@ static void expression_screen(void)
         if(key == KEY_EXE)
         {
             if(input[0])
-                calculate();
+            {
+                if(differentiation)
+                    differentiate();
+                else
+                    calculate();
+            }
             else
             {
                 strcpy(result_text, "Enter an expression");
                 show_result = 1;
             }
+
             continue;
         }
 
@@ -238,41 +342,7 @@ static void expression_screen(void)
             continue;
         }
 
-        switch(key)
-        {
-            case KEY_0: append("0"); break;
-            case KEY_1: append("1"); break;
-            case KEY_2: append("2"); break;
-            case KEY_3: append("3"); break;
-            case KEY_4: append("4"); break;
-            case KEY_5: append("5"); break;
-            case KEY_6: append("6"); break;
-            case KEY_7: append("7"); break;
-            case KEY_8: append("8"); break;
-            case KEY_9: append("9"); break;
-
-            case KEY_XOT: append("x"); break;
-
-            case KEY_ADD: append("+"); break;
-            case KEY_SUB: append("-"); break;
-            case KEY_NEG: append("-"); break;
-            case KEY_MUL: append("*"); break;
-            case KEY_DIV: append("/"); break;
-            case KEY_POWER: append("^"); break;
-            case KEY_SQUARE: append("^2"); break;
-
-            case KEY_DOT: append("."); break;
-            case KEY_LEFTP: append("("); break;
-            case KEY_RIGHTP: append(")"); break;
-
-            case KEY_SIN: append("sin("); break;
-            case KEY_COS: append("cos("); break;
-            case KEY_TAN: append("tan("); break;
-            case KEY_LN: append("ln("); break;
-            case KEY_LOG: append("log("); break;
-
-            default: break;
-        }
+        input_key(key);
     }
 }
 
@@ -305,7 +375,9 @@ int main(void)
         int selected = selected_module(event.key);
 
         if(selected == EQUATION)
-            expression_screen();
+            expression_screen(0);
+        else if(selected == DIFFERENTIATE)
+            expression_screen(1);
         else if(selected >= 0)
         {
             module_screen((Module)selected);
