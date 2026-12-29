@@ -11,8 +11,8 @@ add_executable(mathlab
 
 target_link_libraries(mathlab Gint::Gint)
 
-generate_g3a(
-    TARGET mathlab
-    OUTPUT "MathLab.g3a"
-    NAME "MathLab"
+target_compile_options(mathlab PRIVATE
+    -Wall
+    -Wextra
+    -Os
 )
