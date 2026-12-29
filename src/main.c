@@ -243,9 +243,7 @@ static void draw_differentiation(void)
     dtext(12, 127, MUTED, "Derivative: df/dx");
 
     if(show_result)
-    {
         dtext(12, 148, CYAN, result_text);
-    }
 
     dtext(12, 169, MUTED, "EXE: differentiate  DEL: erase");
 
@@ -253,8 +251,36 @@ static void draw_differentiation(void)
     dupdate();
 }
 
-static void input_key(int key)
+static void input_key(int key, int shift)
 {
+    if(shift)
+    {
+        switch(key)
+        {
+            case KEY_DOT:
+                append("=");
+                break;
+
+            case KEY_SQUARE:
+                append("sqrt(");
+                break;
+
+            case KEY_LN:
+                append("e^(");
+                break;
+
+            case KEY_LOG:
+                append("10^(");
+                break;
+
+            default:
+                input_key(key, 0);
+                break;
+        }
+
+        return;
+    }
+
     switch(key)
     {
         case KEY_0: append("0"); break;
@@ -342,7 +368,7 @@ static void expression_screen(int differentiation)
             continue;
         }
 
-        input_key(key);
+        input_key(key, event.shift);
     }
 }
 
