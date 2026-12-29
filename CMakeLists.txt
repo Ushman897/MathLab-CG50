@@ -9,6 +9,7 @@ find_package(Gint 2.1 REQUIRED)
 
 add_executable(mathlab
     src/main.c
+    src/parser.c
 )
 
 target_compile_options(mathlab PRIVATE
@@ -17,7 +18,10 @@ target_compile_options(mathlab PRIVATE
     -Os
 )
 
-target_link_libraries(mathlab Gint::Gint)
+target_link_libraries(mathlab
+    Gint::Gint
+    m
+)
 
 generate_g3a(
     TARGET mathlab
