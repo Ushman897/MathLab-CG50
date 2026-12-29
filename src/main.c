@@ -10,15 +10,15 @@
 #define BORDER   C_RGB(35, 75, 100)
 
 typedef enum {
-    MODULE_EQUATION,
-    MODULE_DIFFERENTIATE,
-    MODULE_INTEGRATE,
-    MODULE_GRAPH,
-    MODULE_HISTORY,
-    MODULE_SETTINGS
+    EQUATION,
+    DIFFERENTIATE,
+    INTEGRATE,
+    GRAPH,
+    HISTORY,
+    SETTINGS
 } Module;
 
-static const char *module_names[] = {
+static const char *names[] = {
     "Equation Solver",
     "Differentiate",
     "Integrate",
@@ -27,137 +27,121 @@ static const char *module_names[] = {
     "Settings"
 };
 
-static const char *module_descriptions[] = {
-    "Solve linear, quadratic and polynomial equations.",
-    "Calculate symbolic derivatives.",
-    "Calculate indefinite and symbolic integrals.",
-    "Plot and analyse mathematical functions.",
-    "View previous calculations.",
-    "Configure MathLab preferences."
+static const char *descriptions[] = {
+    "Solve equations",
+    "Symbolic derivatives",
+    "Indefinite integrals",
+    "Plot functions",
+    "Previous calculations",
+    "Preferences"
 };
 
-static void draw_background(void)
+static void background(void)
 {
     dclear(BG);
-
     drect(0, 0, 383, 34, PANEL);
-
     dtext(12, 9, CYAN, "MATHLAB");
     dtext(310, 12, MUTED, "CG50");
-
     drect(0, 35, 383, 36, BORDER);
 }
 
-static void draw_button(int x, int y, int key,
-                        const char *name,
-                        const char *description)
+static void button(int x, int y, int number)
 {
-    drect(x, y, x + 174, y + 43, PANEL);
-    drect(x, y, x + 2, y + 43, CYAN);
+    drect(x, y, x + 174, y + 32, PANEL);
+    drect(x, y, x + 2, y + 32, CYAN);
 
-    char key_label[] = "F1";
-    key_label[1] = '1' + key;
+    char label[] = "F1";
+    label[1] = '1' + number;
 
-    dtext(x + 10, y + 7, CYAN, key_label);
-    dtext(x + 35, y + 7, WHITE, name);
-    dtext(x + 10, y + 25, MUTED, description);
+    dtext(x + 9, y + 5, CYAN, label);
+    dtext(x + 34, y + 5, WHITE, names[number]);
+    dtext(x + 9, y + 20, MUTED, descriptions[number]);
 }
 
-static void draw_footer(void)
+static void footer(void)
 {
-    drect(0, 193, 383, 194, BORDER);
-
+    drect(0, 190, 383, 191, BORDER);
     dtext(12, 201, CYAN, "F1-F6 SELECT");
     dtext(285, 201, MUTED, "EXIT");
 }
 
-static void draw_menu(void)
+static void menu(void)
 {
-    draw_background();
+    background();
 
     dtext(12, 46, WHITE, "MATHEMATICAL SYSTEM");
-    dtext(12, 61, MUTED, "Select a module");
+    dtext(12, 59, MUTED, "Select a module");
 
-    draw_button(12, 82, 0,
-                "Equation Solver", "Solve equations");
+    button(12, 75, 0);
+    button(198, 75, 1);
 
-    draw_button(198, 82, 1,
-                "Differentiate", "Symbolic derivatives");
+    button(12, 113, 2);
+    button(198, 113, 3);
 
-    draw_button(12, 134, 2,
-                "Integrate", "Indefinite integrals");
+    button(12, 151, 4);
+    button(198, 151, 5);
 
-    draw_button(198, 134, 3,
-                "Graph", "Plot functions");
-
-    draw_footer();
+    footer();
 
     dupdate();
 }
 
-static void draw_module(Module module)
+static void module_screen(Module m)
 {
-    draw_background();
+    background();
 
-    dtext(12, 51, CYAN, module_names[module]);
-
+    dtext(12, 51, CYAN, names[m]);
     drect(12, 76, 371, 77, BORDER);
 
     dtext(12, 91, WHITE, "MODULE STATUS");
-
-    dtext(12, 112, MUTED,
-          module_descriptions[module]);
+    dtext(12, 112, MUTED, descriptions[m]);
 
     dtext(12, 143, WHITE,
-          "This module is being developed.");
+          "Module ready for development.");
 
     dtext(12, 165, MUTED,
-          "Press EXIT to return to the main menu.");
+          "Press EXIT to return.");
 
+    footer();
     dupdate();
 }
 
-static int handle_menu_key(int key)
+static int selected_module(int key)
 {
     switch(key)
     {
-        case KEY_F1: return MODULE_EQUATION;
-        case KEY_F2: return MODULE_DIFFERENTIATE;
-        case KEY_F3: return MODULE_INTEGRATE;
-        case KEY_F4: return MODULE_GRAPH;
-        case KEY_F5: return MODULE_HISTORY;
-        case KEY_F6: return MODULE_SETTINGS;
+        case KEY_F1: return EQUATION;
+        case KEY_F2: return DIFFERENTIATE;
+        case KEY_F3: return INTEGRATE;
+        case KEY_F4: return GRAPH;
+        case KEY_F5: return HISTORY;
+        case KEY_F6: return SETTINGS;
         default: return -1;
     }
 }
 
 int main(void)
 {
-    int running = 1;
-
-    while(running)
+    while(1)
     {
-        draw_menu();
+        menu();
 
         key_event_t event = getkey();
 
         if(event.key == KEY_EXIT)
-        {
-            running = 0;
-            continue;
-        }
+            break;
 
-        int selected = handle_menu_key(event.key);
+        int selected = selected_module(event.key);
 
         if(selected >= 0)
         {
-            draw_module((Module)selected);
+            module_screen((Module)selected);
 
             while(1)
             {
-                key_event_t module_event = getkey();
+                key_event_t e = getkey();
 
-                if(module_event.key == KEY_EXIT)
+                if(e.key == KEY_EXIT)
                     break;
             }
         }
