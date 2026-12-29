@@ -1,0 +1,32 @@
+
+name: Build MathLab CG50
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build CG50 add-in
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/src" \
+            -w /src \
+            ghcr.io/lucio-2005/fxsdk-cg50 \
+            fxsdk build-cg
+
+      - name: Upload calculator add-in
+        uses: actions/upload-artifact@v4
+        with:
+          name: MathLab-CG50
+          path: "**/*.g3a"
+          if-no-files-found: error
