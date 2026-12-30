@@ -363,8 +363,8 @@ int parser_integrate_definite(Parser *parser, int root,
 
     format_number(*result, result_text, sizeof(result_text));
 
-    /* Apply the limits. */
-    snprintf(line, sizeof(line), "[%s]_%s^%s",
+    /* Antiderivative with explicitly grouped limits. */
+    snprintf(line, sizeof(line), "[%s]_{%s}^{%s}",
              expression, lower_text, upper_text);
     add_line(working, line);
 
