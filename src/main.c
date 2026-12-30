@@ -18,6 +18,10 @@
 #define INPUT_SIZE 64
 #define RESULT_SIZE 128
 
+#define WORKING_VISIBLE 5
+#define WORKING_Y 101
+#define WORKING_SPACING 16
+
 typedef enum {
     EQUATION, DIFFERENTIATE, INTEGRATE,
     GRAPH, HISTORY, SETTINGS
@@ -42,67 +46,11 @@ static char result_text[RESULT_SIZE];
 static int show_result;
 
 /* --------------------------------------------------
-   MATHEMATICAL DIGITS
-   -------------------------------------------------- */
-
-static const unsigned char digit_patterns[10][7] = {
-    {14, 17, 19, 21, 25, 17, 14},
-    {4, 12, 4, 4, 4, 4, 14},
-    {14, 17, 1, 2, 4, 8, 31},
-    {30, 1, 1, 14, 1, 1, 30},
-    {2, 6, 10, 18, 31, 2, 2},
-    {31, 16, 16, 30, 1, 1, 30},
-    {6, 8, 16, 30, 17, 17, 14},
-    {31, 1, 2, 4, 8, 8, 8},
-    {14, 17, 17, 14, 17, 17, 14},
-    {14, 17, 17, 15, 1, 2, 12}
-};
-
-static void draw_large_digit(int x, int y, int digit)
-{
-    if(digit < 0 || digit > 9)
-        return;
-
-    for(int row = 0; row < 7; row++)
-        for(int col = 0; col < 5; col++)
-            if(digit_patterns[digit][row] & (1 << (4 - col)))
-                drect(
-                    x + col * 2,
-                    y + row * 2,
-                    x + col * 2 + 1,
-                    y + row * 2 + 1,
-                    WHITE
-                );
-}
-
-static void draw_tiny_digit(int x, int y, int digit)
-{
-    if(digit < 0 || digit > 9)
-        return;
-
-    for(int row = 0; row < 7; row++)
-        for(int col = 0; col < 5; col++)
-            if(digit_patterns[digit][row] & (1 << (4 - col)))
-                drect(
-                    x + col,
-                    y + row,
-                    x + col,
-                    y + row,
-                    WHITE
-                );
-}
-
-/* --------------------------------------------------
    MATHEMATICAL SYMBOLS
    -------------------------------------------------- */
 
 static void draw_integral_symbol(int x, int y)
 {
-    /*
-       Draw a large integral sign using connected
-       line segments, avoiding font dependency.
-    */
-
     dline(x + 11, y - 5, x + 8, y - 5, WHITE);
     dline(x + 8, y - 5, x + 6, y - 3, WHITE);
     dline(x + 6, y - 3, x + 5, y + 2, WHITE);
@@ -110,204 +58,27 @@ static void draw_integral_symbol(int x, int y)
     dline(x + 4, y + 12, x + 2, y + 19, WHITE);
     dline(x + 2, y + 19, x, y + 21, WHITE);
     dline(x, y + 21, x - 2, y + 20, WHITE);
-
-    dline(x + 7, y - 5, x + 11, y - 5, WHITE);
-    dline(x - 2, y + 20, x + 1, y + 20, WHITE);
 }
 
-static int superscript_at(const char *s, int *digit)
+/*
+   Draw a working line using the standard font.
+
+   Only the leading integral symbol is custom drawn.
+   All other notation uses dtext so that characters
+   cannot overlap due to custom digit sizing.
+*/
+static void draw_working_line(int x, int y, const char *line)
 {
-    if((unsigned char)s[0] == 0xC2)
+    if((unsigned char)line[0] == 0xE2 &&
+       (unsigned char)line[1] == 0x88 &&
+       (unsigned char)line[2] == 0xAB)
     {
-        if((unsigned char)s[1] == 0xB9)
-        {
-            *digit = 1;
-            return 2;
-        }
-
-        if((unsigned char)s[1] == 0xB2)
-        {
-            *digit = 2;
-            return 2;
-        }
-
-        if((unsigned char)s[1] == 0xB3)
-        {
-            *digit = 3;
-            return 2;
-        }
+        draw_integral_symbol(x + 3, y + 5);
+        dtext(x + 25, y + 2, WHITE, line + 3);
     }
-
-    if((unsigned char)s[0] == 0xE2 &&
-       (unsigned char)s[1] == 0x81)
+    else
     {
-        unsigned char c = (unsigned char)s[2];
-
-        if(c >= 0xB0 && c <= 0xB9)
-        {
-            *digit = c - 0xB0;
-            return 3;
-        }
-
-        if(c == 0xBB)
-        {
-            *digit = -1;
-            return 3;
-        }
-    }
-
-    return 0;
-}
-
-static void draw_math_text(int x, int y, const char *s)
-{
-    char normal[RESULT_SIZE];
-    int normal_length = 0;
-
-    while(*s)
-    {
-        /* Actual integral symbol: ∫ */
-        if((unsigned char)s[0] == 0xE2 &&
-           (unsigned char)s[1] == 0x88 &&
-           (unsigned char)s[2] == 0xAB)
-        {
-            if(normal_length > 0)
-            {
-                normal[normal_length] = '\0';
-
-                int width = 0;
-                dtext(x, y + 2, WHITE, normal);
-                dsize(normal, NULL, &width, NULL);
-                x += width;
-
-                normal_length = 0;
-            }
-
-            draw_integral_symbol(x + 5, y);
-            x += 20;
-            s += 3;
-            continue;
-        }
-
-        /*
-           Limits notation:
-           [expression]_0^3
-
-           The lower limit is drawn below and
-           the upper limit above the baseline.
-        */
-        if(*s == '_' && strchr(s, '^'))
-        {
-            if(normal_length > 0)
-            {
-                normal[normal_length] = '\0';
-
-                int width = 0;
-                dtext(x, y + 2, WHITE, normal);
-                dsize(normal, NULL, &width, NULL);
-                x += width;
-
-                normal_length = 0;
-            }
-
-            s++;
-
-            char lower[24];
-            char upper[24];
-
-            int li = 0;
-            int ui = 0;
-
-            while(*s && *s != '^' && li < 22)
-                lower[li++] = *s++;
-
-            lower[li] = '\0';
-
-            if(*s == '^')
-                s++;
-
-            while(*s && ui < 22)
-                upper[ui++] = *s++;
-
-            upper[ui] = '\0';
-
-            dtext(x, y + 9, WHITE, lower);
-            dtext(x, y - 7, WHITE, upper);
-
-            int lower_width = 0;
-            int upper_width = 0;
-
-            dsize(lower, NULL, &lower_width, NULL);
-            dsize(upper, NULL, &upper_width, NULL);
-
-            x += (lower_width > upper_width ?
-                  lower_width : upper_width) + 3;
-
-            continue;
-        }
-
-        int digit;
-        int bytes = superscript_at(s, &digit);
-
-        if(bytes)
-        {
-            if(normal_length > 0)
-            {
-                normal[normal_length] = '\0';
-
-                int width = 0;
-                dtext(x, y + 2, WHITE, normal);
-                dsize(normal, NULL, &width, NULL);
-                x += width;
-
-                normal_length = 0;
-            }
-
-            if(digit >= 0)
-            {
-                draw_tiny_digit(x, y - 5, digit);
-                x += 7;
-            }
-            else
-            {
-                drect(x, y - 2, x + 4, y - 2, WHITE);
-                x += 7;
-            }
-
-            s += bytes;
-            continue;
-        }
-
-        if(*s >= '0' && *s <= '9')
-        {
-            if(normal_length > 0)
-            {
-                normal[normal_length] = '\0';
-
-                int width = 0;
-                dtext(x, y + 2, WHITE, normal);
-                dsize(normal, NULL, &width, NULL);
-                x += width;
-
-                normal_length = 0;
-            }
-
-            draw_large_digit(x, y, *s - '0');
-            x += 12;
-            s++;
-            continue;
-        }
-
-        if(normal_length < RESULT_SIZE - 1)
-            normal[normal_length++] = *s;
-
-        s++;
-    }
-
-    if(normal_length > 0)
-    {
-        normal[normal_length] = '\0';
-        dtext(x, y + 2, WHITE, normal);
+        dtext(x, y + 2, WHITE, line);
     }
 }
 
@@ -584,7 +355,7 @@ static void draw_differentiation(void)
     if(show_result)
     {
         dtext(12, 108, CYAN, "RESULT");
-        draw_math_text(12, 128, result_text);
+        dtext(12, 128, WHITE, result_text);
     }
 
     footer();
@@ -721,8 +492,7 @@ static int read_bound(const char *heading,
    INTEGRATION RESULT
    -------------------------------------------------- */
 
-static void draw_integration_result(int scroll,
-                                    int definite)
+static void draw_integration_result(int scroll, int definite)
 {
     background();
 
@@ -730,52 +500,49 @@ static void draw_integration_result(int scroll,
           definite ? "DEFINITE INTEGRAL" : "INDEFINITE INTEGRAL");
 
     dtext(12, 29, MUTED, "ANSWER");
-
-    /*
-       Use the normal text renderer for the answer.
-       This avoids the previous blank-answer issue.
-    */
     dtext(12, 48, WHITE, result_text);
 
     drect(12, 72, 371, 73, BORDER);
     dtext(12, 80, CYAN, "WORKING");
 
-    int visible = 6;
-    int start = scroll;
+    int max_scroll = integral_working.count - WORKING_VISIBLE;
 
-    if(start < 0)
-        start = 0;
+    if(max_scroll < 0)
+        max_scroll = 0;
 
-    if(start > integral_working.count - visible)
-        start = integral_working.count - visible;
+    if(scroll < 0)
+        scroll = 0;
 
-    if(start < 0)
-        start = 0;
+    if(scroll > max_scroll)
+        scroll = max_scroll;
 
-    for(int i = 0; i < visible; i++)
+    for(int i = 0; i < WORKING_VISIBLE; i++)
     {
-        int line = start + i;
+        int line = scroll + i;
 
         if(line >= integral_working.count)
             break;
 
-        draw_math_text(
+        draw_working_line(
             12,
-            101 + i * 14,
+            WORKING_Y + i * WORKING_SPACING,
             integral_working.lines[line]
         );
     }
 
-    if(integral_working.count > visible)
+    if(integral_working.count > WORKING_VISIBLE)
     {
         char position[32];
 
         snprintf(position, sizeof(position),
-                 "%d/%d",
-                 start + 1,
+                 "%d-%d / %d",
+                 scroll + 1,
+                 scroll + WORKING_VISIBLE < integral_working.count
+                     ? scroll + WORKING_VISIBLE
+                     : integral_working.count,
                  integral_working.count);
 
-        dtext(325, 174, MUTED, position);
+        dtext(285, 174, MUTED, position);
     }
 
     dtext(12, 174, MUTED, "UP/DOWN: scroll");
@@ -797,17 +564,16 @@ static void integration_result_screen(int definite)
         if(key == KEY_EXIT)
             return;
 
-        if(key == KEY_DOWN)
-        {
-            if(scroll < integral_working.count - 1)
-                scroll++;
-        }
+        int max_scroll = integral_working.count - WORKING_VISIBLE;
 
-        if(key == KEY_UP)
-        {
-            if(scroll > 0)
-                scroll--;
-        }
+        if(max_scroll < 0)
+            max_scroll = 0;
+
+        if(key == KEY_DOWN && scroll < max_scroll)
+            scroll++;
+
+        if(key == KEY_UP && scroll > 0)
+            scroll--;
     }
 }
 
