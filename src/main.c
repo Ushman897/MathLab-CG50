@@ -46,7 +46,7 @@ static char result_text[RESULT_SIZE];
 static int show_result;
 
 /* --------------------------------------------------
-   MATHEMATICAL SYMBOLS
+   MATHEMATICAL SYMBOLS AND TEXT RENDERING
    -------------------------------------------------- */
 
 static void draw_integral_symbol(int x, int y)
@@ -61,12 +61,130 @@ static void draw_integral_symbol(int x, int y)
 }
 
 /*
-   Draw a working line using the standard font.
+   Converts UTF-8 superscript digits into visible
+   raised normal digits.
 
-   Only the leading integral symbol is custom drawn.
-   All other notation uses dtext so that characters
-   cannot overlap due to custom digit sizing.
+   This avoids relying on calculator font support
+   for Unicode mathematical characters.
 */
+
+static int superscript_character(
+    const unsigned char *s,
+    char *digit
+)
+{
+    if(s[0] == 0xC2)
+    {
+        if(s[1] == 0xB2) { *digit = '2'; return 2; }
+        if(s[1] == 0xB3) { *digit = '3'; return 2; }
+        if(s[1] == 0xB9) { *digit = '1'; return 2; }
+    }
+
+    if(s[0] == 0xE2 && s[1] == 0x81)
+    {
+        if(s[2] >= 0xB0 && s[2] <= 0xB9)
+        {
+            *digit = '0' + (s[2] - 0xB0);
+            return 3;
+        }
+
+        if(s[2] == 0xBB)
+        {
+            *digit = '-';
+            return 3;
+        }
+    }
+
+    return 0;
+}
+
+/*
+   Draws text while placing superscript digits
+   slightly above the normal text baseline.
+*/
+
+static void draw_math_text(int x, int y, int color,
+                           const char *text)
+{
+    int cursor = x;
+    int length = strlen(text);
+
+    for(int i = 0; i < length;)
+    {
+        char digit;
+        int bytes = superscript_character(
+            (const unsigned char *)&text[i],
+            &digit
+        );
+
+        if(bytes)
+        {
+            char temporary[2] = { digit, '\0' };
+            dtext(cursor, y - 5, color, temporary);
+            cursor += 7;
+            i += bytes;
+            continue;
+        }
+
+        char temporary[2] = { text[i], '\0' };
+        dtext(cursor, y, color, temporary);
+
+        cursor += 7;
+        i++;
+    }
+}
+
+/*
+   Draws a simple stacked fraction when a formatted
+   expression contains " / ".
+
+   Other text is rendered normally, with superscripts.
+*/
+
+static void draw_math_expression(
+    int x,
+    int y,
+    int color,
+    const char *text
+)
+{
+    const char *slash = strstr(text, " / ");
+
+    if(!slash)
+    {
+        draw_math_text(x, y, color, text);
+        return;
+    }
+
+    char numerator[RESULT_SIZE];
+    char denominator[RESULT_SIZE];
+
+    size_t numerator_length = slash - text;
+
+    if(numerator_length >= sizeof(numerator))
+        numerator_length = sizeof(numerator) - 1;
+
+    memcpy(numerator, text, numerator_length);
+    numerator[numerator_length] = '\0';
+
+    snprintf(denominator, sizeof(denominator), "%s", slash + 3);
+
+    int numerator_width = strlen(numerator) * 7;
+    int denominator_width = strlen(denominator) * 7;
+
+    int width = numerator_width > denominator_width
+        ? numerator_width : denominator_width;
+
+    int numerator_x = x + (width - numerator_width) / 2;
+    int denominator_x = x + (width - denominator_width) / 2;
+
+    draw_math_text(numerator_x, y - 7, color, numerator);
+
+    dline(x, y + 3, x + width, y + 3, color);
+
+    draw_math_text(denominator_x, y + 7, color, denominator);
+}
+
 static void draw_working_line(int x, int y, const char *line)
 {
     if((unsigned char)line[0] == 0xE2 &&
@@ -74,11 +192,14 @@ static void draw_working_line(int x, int y, const char *line)
        (unsigned char)line[2] == 0xAB)
     {
         draw_integral_symbol(x + 3, y + 5);
-        dtext(x + 25, y + 2, WHITE, line + 3);
+
+        draw_math_expression(
+            x + 25, y + 2, WHITE, line + 3
+        );
     }
     else
     {
-        dtext(x, y + 2, WHITE, line);
+        draw_math_expression(x, y + 2, WHITE, line);
     }
 }
 
@@ -355,7 +476,10 @@ static void draw_differentiation(void)
     if(show_result)
     {
         dtext(12, 108, CYAN, "RESULT");
-        dtext(12, 128, WHITE, result_text);
+
+        draw_math_expression(
+            12, 128, WHITE, result_text
+        );
     }
 
     footer();
@@ -500,7 +624,7 @@ static void draw_integration_result(int scroll, int definite)
           definite ? "DEFINITE INTEGRAL" : "INDEFINITE INTEGRAL");
 
     dtext(12, 29, MUTED, "ANSWER");
-    dtext(12, 48, WHITE, result_text);
+    draw_math_expression(12, 48, WHITE, result_text);
 
     drect(12, 72, 371, 73, BORDER);
     dtext(12, 80, CYAN, "WORKING");
