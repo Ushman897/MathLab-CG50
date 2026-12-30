@@ -1,4 +1,3 @@
-
 #include "parser.h"
 
 #include <math.h>
@@ -31,7 +30,8 @@ enum {
 static int add_node(Parser *p, int type, int left, int right,
                     double value, int function)
 {
-    if(p->count >= PARSER_MAX_NODES) return -1;
+    if(p->count >= PARSER_MAX_NODES)
+        return -1;
 
     int index = p->count++;
 
@@ -64,6 +64,10 @@ static int function_node(Parser *p, int function, int child)
     return add_node(p, N_FUNC, child, -1, 0, function);
 }
 
+/* --------------------------------------------------
+   INTEGRATION ENGINE
+   -------------------------------------------------- */
+
 static int integrate_node(Parser *p, int root, int depth)
 {
     if(root < 0 || root >= p->count ||
@@ -72,74 +76,95 @@ static int integrate_node(Parser *p, int root, int depth)
 
     ParserNode n = p->nodes[root];
 
-    if(n.type == N_NUMBER) {
+    if(n.type == N_NUMBER)
+    {
         int x = x_node(p);
         int c = number_node(p, n.value);
 
-        if(x < 0 || c < 0) return -1;
+        if(x < 0 || c < 0)
+            return -1;
 
         return binary_node(p, N_MUL, c, x);
     }
 
-    if(n.type == N_X) {
+    if(n.type == N_X)
+    {
         int x = x_node(p);
         int two = number_node(p, 2);
 
-        if(x < 0 || two < 0) return -1;
+        if(x < 0 || two < 0)
+            return -1;
 
         int power = binary_node(p, N_POW, x, two);
         int divisor = number_node(p, 2);
 
-        if(power < 0 || divisor < 0) return -1;
+        if(power < 0 || divisor < 0)
+            return -1;
 
         return binary_node(p, N_DIV, power, divisor);
     }
 
-    if(n.type == N_ADD || n.type == N_SUB) {
+    if(n.type == N_ADD || n.type == N_SUB)
+    {
         int left = integrate_node(p, n.left, depth + 1);
         int right = integrate_node(p, n.right, depth + 1);
 
-        if(left < 0 || right < 0) return -1;
+        if(left < 0 || right < 0)
+            return -1;
 
         return binary_node(p, n.type, left, right);
     }
 
-    if(n.type == N_NEG) {
+    if(n.type == N_NEG)
+    {
         int child = integrate_node(p, n.left, depth + 1);
 
-        if(child < 0) return -1;
+        if(child < 0)
+            return -1;
 
         return add_node(p, N_NEG, child, -1, 0, 0);
     }
 
-    if(n.type == N_MUL) {
+    if(n.type == N_MUL)
+    {
         ParserNode a = p->nodes[n.left];
         ParserNode b = p->nodes[n.right];
 
-        if(a.type == N_NUMBER) {
+        if(a.type == N_NUMBER)
+        {
             int integrated =
                 integrate_node(p, n.right, depth + 1);
+
             int constant = number_node(p, a.value);
 
-            if(integrated < 0 || constant < 0) return -1;
+            if(integrated < 0 || constant < 0)
+                return -1;
 
-            return binary_node(p, N_MUL, constant, integrated);
+            return binary_node(
+                p, N_MUL, constant, integrated
+            );
         }
 
-        if(b.type == N_NUMBER) {
+        if(b.type == N_NUMBER)
+        {
             int integrated =
                 integrate_node(p, n.left, depth + 1);
+
             int constant = number_node(p, b.value);
 
-            if(integrated < 0 || constant < 0) return -1;
+            if(integrated < 0 || constant < 0)
+                return -1;
 
-            return binary_node(p, N_MUL, integrated, constant);
+            return binary_node(
+                p, N_MUL, integrated, constant
+            );
         }
 
         return -1;
     }
 
-    if(n.type == N_DIV) {
+    if(n.type == N_DIV)
+    {
         ParserNode denominator = p->nodes[n.right];
 
         if(denominator.type != N_NUMBER ||
@@ -148,14 +173,17 @@ static int integrate_node(Parser *p, int root, int depth)
 
         int integrated =
             integrate_node(p, n.left, depth + 1);
+
         int divisor = number_node(p, denominator.value);
 
-        if(integrated < 0 || divisor < 0) return -1;
+        if(integrated < 0 || divisor < 0)
+            return -1;
 
         return binary_node(p, N_DIV, integrated, divisor);
     }
 
-    if(n.type == N_POW) {
+    if(n.type == N_POW)
+    {
         ParserNode exponent = p->nodes[n.right];
 
         if(p->nodes[n.left].type != N_X ||
@@ -164,14 +192,17 @@ static int integrate_node(Parser *p, int root, int depth)
 
         double power_value = exponent.value;
 
-        if(fabs(power_value + 1.0) < 1e-10) {
+        if(fabs(power_value + 1.0) < 1e-10)
+        {
             int x = x_node(p);
 
-            if(x < 0) return -1;
+            if(x < 0)
+                return -1;
 
             int absolute = function_node(p, F_ABS, x);
 
-            if(absolute < 0) return -1;
+            if(absolute < 0)
+                return -1;
 
             return function_node(p, F_LN, absolute);
         }
@@ -185,43 +216,53 @@ static int integrate_node(Parser *p, int root, int depth)
         int power = number_node(p, new_power);
         int divisor = number_node(p, new_power);
 
-        if(x < 0 || power < 0 || divisor < 0) return -1;
+        if(x < 0 || power < 0 || divisor < 0)
+            return -1;
 
         int numerator = binary_node(p, N_POW, x, power);
 
-        if(numerator < 0) return -1;
+        if(numerator < 0)
+            return -1;
 
         return binary_node(p, N_DIV, numerator, divisor);
     }
 
-    if(n.type == N_FUNC) {
+    if(n.type == N_FUNC)
+    {
         if(n.function == F_EXP &&
-           p->nodes[n.left].type == N_X) {
+           p->nodes[n.left].type == N_X)
+        {
             int x = x_node(p);
 
-            if(x < 0) return -1;
+            if(x < 0)
+                return -1;
 
             return function_node(p, F_EXP, x);
         }
 
         if(n.function == F_SIN &&
-           p->nodes[n.left].type == N_X) {
+           p->nodes[n.left].type == N_X)
+        {
             int x = x_node(p);
 
-            if(x < 0) return -1;
+            if(x < 0)
+                return -1;
 
             int cosine = function_node(p, F_COS, x);
 
-            if(cosine < 0) return -1;
+            if(cosine < 0)
+                return -1;
 
             return add_node(p, N_NEG, cosine, -1, 0, 0);
         }
 
         if(n.function == F_COS &&
-           p->nodes[n.left].type == N_X) {
+           p->nodes[n.left].type == N_X)
+        {
             int x = x_node(p);
 
-            if(x < 0) return -1;
+            if(x < 0)
+                return -1;
 
             return function_node(p, F_SIN, x);
         }
@@ -230,34 +271,130 @@ static int integrate_node(Parser *p, int root, int depth)
     return -1;
 }
 
-static void add_line(IntegralWorking *working, const char *line)
-{
-    if(working->count >= INTEGRAL_MAX_STEPS) return;
+/* --------------------------------------------------
+   WORKING STORAGE
+   -------------------------------------------------- */
 
-    snprintf(working->lines[working->count],
-             INTEGRAL_STEP_SIZE, "%s", line);
+static void add_line(
+    IntegralWorking *working,
+    const char *line
+)
+{
+    if(working->count >= INTEGRAL_MAX_STEPS)
+        return;
+
+    snprintf(
+        working->lines[working->count],
+        INTEGRAL_STEP_SIZE,
+        "%s",
+        line
+    );
 
     working->count++;
 }
 
-static void format_number(double value, char *buffer, size_t size)
-{
-    if(fabs(value) < 1e-10)
-        value = 0;
-
-    snprintf(buffer, size, "%.8g", value);
-}
+/* --------------------------------------------------
+   NUMBER FORMATTING
+   -------------------------------------------------- */
 
 /*
-   Replaces every standalone x in the formatted
-   expression with the supplied numerical value.
-   UTF-8 superscript characters are preserved.
+   Avoids floating-point printf formats such as %g,
+   which may not be supported correctly by the
+   calculator's C library.
+
+   Outputs up to six decimal places and removes
+   unnecessary trailing zeroes.
 */
-static int substitute_x(const char *source, double value,
-                        char *destination, size_t size)
+
+static void format_number(
+    double value,
+    char *buffer,
+    size_t size
+)
+{
+    if(size == 0)
+        return;
+
+    if(!isfinite(value))
+    {
+        snprintf(buffer, size, "Error");
+        return;
+    }
+
+    if(fabs(value) < 0.0000005)
+        value = 0;
+
+    if(fabs(value) > 9000000000.0)
+    {
+        snprintf(buffer, size, "Out of range");
+        return;
+    }
+
+    int negative = value < 0;
+
+    double absolute = fabs(value);
+
+    long long scaled =
+        (long long)(absolute * 1000000.0 + 0.5);
+
+    long long whole = scaled / 1000000;
+    long long fraction = scaled % 1000000;
+
+    if(fraction == 0)
+    {
+        snprintf(
+            buffer,
+            size,
+            "%s%lld",
+            negative ? "-" : "",
+            whole
+        );
+
+        return;
+    }
+
+    char decimal[16];
+
+    snprintf(
+        decimal,
+        sizeof(decimal),
+        "%06lld",
+        fraction
+    );
+
+    int length = strlen(decimal);
+
+    while(length > 0 && decimal[length - 1] == '0')
+        decimal[--length] = '\0';
+
+    snprintf(
+        buffer,
+        size,
+        "%s%lld.%s",
+        negative ? "-" : "",
+        whole,
+        decimal
+    );
+}
+
+/* --------------------------------------------------
+   SUBSTITUTE X WITH A NUMBER
+   -------------------------------------------------- */
+
+static int substitute_x(
+    const char *source,
+    double value,
+    char *destination,
+    size_t size
+)
 {
     char number[32];
-    format_number(value, number, sizeof(number));
+
+    format_number(
+        value,
+        number,
+        sizeof(number)
+    );
 
     size_t used = 0;
     size_t number_length = strlen(number);
@@ -269,7 +406,12 @@ static int substitute_x(const char *source, double value,
             if(used + number_length >= size)
                 return 0;
 
-            memcpy(destination + used, number, number_length);
+            memcpy(
+                destination + used,
+                number,
+                number_length
+            );
+
             used += number_length;
             i++;
         }
@@ -283,19 +425,29 @@ static int substitute_x(const char *source, double value,
     }
 
     destination[used] = '\0';
+
     return 1;
 }
 
-int parser_integrate(Parser *parser, int root,
-                     IntegralWorking *working)
+/* --------------------------------------------------
+   INDEFINITE INTEGRATION
+   -------------------------------------------------- */
+
+int parser_integrate(
+    Parser *parser,
+    int root,
+    IntegralWorking *working
+)
 {
-    if(!parser || !working) return -1;
+    if(!parser || !working)
+        return -1;
 
     memset(working, 0, sizeof(*working));
 
     int result = integrate_node(parser, root, 0);
 
-    if(result < 0) {
+    if(result < 0)
+    {
         working->success = 0;
         return -1;
     }
@@ -304,15 +456,35 @@ int parser_integrate(Parser *parser, int root,
     char antiderivative[INTEGRAL_STEP_SIZE / 2];
     char line[INTEGRAL_STEP_SIZE];
 
-    if(!parser_format(parser, root, original, sizeof(original)) ||
-       !parser_format(parser, result, antiderivative,
-                      sizeof(antiderivative))) {
+    if(!parser_format(
+        parser,
+        root,
+        original,
+        sizeof(original)
+    ))
+    {
         working->success = 0;
         return -1;
     }
 
-    snprintf(line, sizeof(line), "∫ %s dx = %s + C",
-             original, antiderivative);
+    if(!parser_format(
+        parser,
+        result,
+        antiderivative,
+        sizeof(antiderivative)
+    ))
+    {
+        working->success = 0;
+        return -1;
+    }
+
+    snprintf(
+        line,
+        sizeof(line),
+        "∫ %s dx = %s + C",
+        original,
+        antiderivative
+    );
 
     add_line(working, line);
 
@@ -322,16 +494,27 @@ int parser_integrate(Parser *parser, int root,
     return result;
 }
 
-int parser_integrate_definite(Parser *parser, int root,
-                              double lower, double upper,
-                              IntegralWorking *working,
-                              double *result)
+/* --------------------------------------------------
+   DEFINITE INTEGRATION
+   -------------------------------------------------- */
+
+int parser_integrate_definite(
+    Parser *parser,
+    int root,
+    double lower,
+    double upper,
+    IntegralWorking *working,
+    double *result
+)
 {
     if(!parser || !working || !result)
         return 0;
 
-    int antiderivative =
-        parser_integrate(parser, root, working);
+    int antiderivative = parser_integrate(
+        parser,
+        root,
+        working
+    );
 
     if(antiderivative < 0)
         return 0;
@@ -339,11 +522,25 @@ int parser_integrate_definite(Parser *parser, int root,
     double upper_value;
     double lower_value;
 
-    if(parser_evaluate(parser, antiderivative, upper,
-                       &upper_value) != PARSER_OK ||
-       parser_evaluate(parser, antiderivative, lower,
-                       &lower_value) != PARSER_OK)
+    if(parser_evaluate(
+        parser,
+        antiderivative,
+        upper,
+        &upper_value
+    ) != PARSER_OK)
+    {
         return 0;
+    }
+
+    if(parser_evaluate(
+        parser,
+        antiderivative,
+        lower,
+        &lower_value
+    ) != PARSER_OK)
+    {
+        return 0;
+    }
 
     *result = upper_value - lower_value;
 
@@ -352,52 +549,120 @@ int parser_integrate_definite(Parser *parser, int root,
     char lower_expression[INTEGRAL_STEP_SIZE / 2];
 
     char line[INTEGRAL_STEP_SIZE];
+
     char lower_text[32];
     char upper_text[32];
+
     char upper_value_text[32];
     char lower_value_text[32];
     char result_text[32];
 
-    if(!parser_format(parser, antiderivative,
-                      expression, sizeof(expression)))
+    if(!parser_format(
+        parser,
+        antiderivative,
+        expression,
+        sizeof(expression)
+    ))
+    {
         return 0;
+    }
 
-    if(!substitute_x(expression, upper,
-                     upper_expression, sizeof(upper_expression)))
+    if(!substitute_x(
+        expression,
+        upper,
+        upper_expression,
+        sizeof(upper_expression)
+    ))
+    {
         return 0;
+    }
 
-    if(!substitute_x(expression, lower,
-                     lower_expression, sizeof(lower_expression)))
+    if(!substitute_x(
+        expression,
+        lower,
+        lower_expression,
+        sizeof(lower_expression)
+    ))
+    {
         return 0;
+    }
 
-    format_number(lower, lower_text, sizeof(lower_text));
-    format_number(upper, upper_text, sizeof(upper_text));
+    format_number(
+        lower,
+        lower_text,
+        sizeof(lower_text)
+    );
 
-    format_number(upper_value, upper_value_text,
-                  sizeof(upper_value_text));
+    format_number(
+        upper,
+        upper_text,
+        sizeof(upper_text)
+    );
 
-    format_number(lower_value, lower_value_text,
-                  sizeof(lower_value_text));
+    format_number(
+        upper_value,
+        upper_value_text,
+        sizeof(upper_value_text)
+    );
 
-    format_number(*result, result_text, sizeof(result_text));
+    format_number(
+        lower_value,
+        lower_value_text,
+        sizeof(lower_value_text)
+    );
+
+    format_number(
+        *result,
+        result_text,
+        sizeof(result_text)
+    );
 
     /* Antiderivative with limits. */
-    snprintf(line, sizeof(line), "[%s] from %s to %s",
-             expression, lower_text, upper_text);
+
+    snprintf(
+        line,
+        sizeof(line),
+        "[%s] from %s to %s",
+        expression,
+        lower_text,
+        upper_text
+    );
+
     add_line(working, line);
 
     /* Substitute upper and lower limits. */
-    snprintf(line, sizeof(line), "= (%s) - (%s)",
-             upper_expression, lower_expression);
+
+    snprintf(
+        line,
+        sizeof(line),
+        "= (%s) - (%s)",
+        upper_expression,
+        lower_expression
+    );
+
     add_line(working, line);
 
     /* Evaluate both terms. */
-    snprintf(line, sizeof(line), "= %s - %s",
-             upper_value_text, lower_value_text);
+
+    snprintf(
+        line,
+        sizeof(line),
+        "= %s - %s",
+        upper_value_text,
+        lower_value_text
+    );
+
     add_line(working, line);
 
     /* Final numerical answer. */
-    snprintf(line, sizeof(line), "= %s", result_text);
+
+    snprintf(
+        line,
+        sizeof(line),
+        "= %s",
+        result_text
+    );
+
     add_line(working, line);
 
     working->numerical_result = *result;
