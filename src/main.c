@@ -92,6 +92,29 @@ static void draw_tiny_digit(int x, int y, int digit)
                 );
 }
 
+/* --------------------------------------------------
+   MATHEMATICAL SYMBOLS
+   -------------------------------------------------- */
+
+static void draw_integral_symbol(int x, int y)
+{
+    /*
+       Draw a large integral sign using connected
+       line segments, avoiding font dependency.
+    */
+
+    dline(x + 11, y - 5, x + 8, y - 5, WHITE);
+    dline(x + 8, y - 5, x + 6, y - 3, WHITE);
+    dline(x + 6, y - 3, x + 5, y + 2, WHITE);
+    dline(x + 5, y + 2, x + 4, y + 12, WHITE);
+    dline(x + 4, y + 12, x + 2, y + 19, WHITE);
+    dline(x + 2, y + 19, x, y + 21, WHITE);
+    dline(x, y + 21, x - 2, y + 20, WHITE);
+
+    dline(x + 7, y - 5, x + 11, y - 5, WHITE);
+    dline(x - 2, y + 20, x + 1, y + 20, WHITE);
+}
+
 static int superscript_at(const char *s, int *digit)
 {
     if((unsigned char)s[0] == 0xC2)
@@ -143,6 +166,86 @@ static void draw_math_text(int x, int y, const char *s)
 
     while(*s)
     {
+        /* Actual integral symbol: ∫ */
+        if((unsigned char)s[0] == 0xE2 &&
+           (unsigned char)s[1] == 0x88 &&
+           (unsigned char)s[2] == 0xAB)
+        {
+            if(normal_length > 0)
+            {
+                normal[normal_length] = '\0';
+
+                int width = 0;
+                dtext(x, y + 2, WHITE, normal);
+                dsize(normal, NULL, &width, NULL);
+                x += width;
+
+                normal_length = 0;
+            }
+
+            draw_integral_symbol(x + 5, y);
+            x += 20;
+            s += 3;
+            continue;
+        }
+
+        /*
+           Limits notation:
+           [expression]_0^3
+
+           The lower limit is drawn below and
+           the upper limit above the baseline.
+        */
+        if(*s == '_' && strchr(s, '^'))
+        {
+            if(normal_length > 0)
+            {
+                normal[normal_length] = '\0';
+
+                int width = 0;
+                dtext(x, y + 2, WHITE, normal);
+                dsize(normal, NULL, &width, NULL);
+                x += width;
+
+                normal_length = 0;
+            }
+
+            s++;
+
+            char lower[24];
+            char upper[24];
+
+            int li = 0;
+            int ui = 0;
+
+            while(*s && *s != '^' && li < 22)
+                lower[li++] = *s++;
+
+            lower[li] = '\0';
+
+            if(*s == '^')
+                s++;
+
+            while(*s && ui < 22)
+                upper[ui++] = *s++;
+
+            upper[ui] = '\0';
+
+            dtext(x, y + 9, WHITE, lower);
+            dtext(x, y - 7, WHITE, upper);
+
+            int lower_width = 0;
+            int upper_width = 0;
+
+            dsize(lower, NULL, &lower_width, NULL);
+            dsize(upper, NULL, &upper_width, NULL);
+
+            x += (lower_width > upper_width ?
+                  lower_width : upper_width) + 3;
+
+            continue;
+        }
+
         int digit;
         int bytes = superscript_at(s, &digit);
 
@@ -628,7 +731,11 @@ static void draw_integration_result(int scroll,
 
     dtext(12, 29, MUTED, "ANSWER");
 
-    draw_math_text(12, 48, result_text);
+    /*
+       Use the normal text renderer for the answer.
+       This avoids the previous blank-answer issue.
+    */
+    dtext(12, 48, WHITE, result_text);
 
     drect(12, 72, 371, 73, BORDER);
     dtext(12, 80, CYAN, "WORKING");
