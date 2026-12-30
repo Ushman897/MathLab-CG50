@@ -345,6 +345,8 @@ int parser_parse(Parser *p, const char *input)
     return root;
 }
 
+/* Evaluation */
+
 static ParserStatus evaluate_node(const Parser *p, int n,
                                   double x, double *result, int depth)
 {
@@ -580,6 +582,209 @@ static int differentiate_node(Parser *p, int n, int depth)
     return -1;
 }
 
+/* Simplification */
+
+static int simplify_node(Parser *p, int n, int original_count,
+                         int depth)
+{
+    if(n < 0 || n >= p->count || depth > PARSER_MAX_DEPTH)
+        return -1;
+
+    /*
+       Original expression nodes are never modified.
+       Only nodes created during differentiation are simplified.
+    */
+
+    if(n < original_count)
+        return n;
+
+    ParserNode node = p->nodes[n];
+
+    if(node.type == N_NUMBER || node.type == N_X)
+        return n;
+
+    int left = simplify_node(
+        p, node.left, original_count, depth + 1);
+
+    if(left < 0) return -1;
+
+    p->nodes[n].left = left;
+
+    if(node.type == N_NEG)
+    {
+        if(p->nodes[left].type == N_NUMBER)
+        {
+            p->nodes[n].type = N_NUMBER;
+            p->nodes[n].value = -p->nodes[left].value;
+            return n;
+        }
+
+        if(p->nodes[left].type == N_NEG)
+            return p->nodes[left].left;
+
+        return n;
+    }
+
+    if(node.type == N_FUNC)
+        return n;
+
+    int right = simplify_node(
+        p, node.right, original_count, depth + 1);
+
+    if(right < 0) return -1;
+
+    p->nodes[n].right = right;
+
+    double a = 0;
+    double b = 0;
+
+    int left_number = p->nodes[left].type == N_NUMBER;
+    int right_number = p->nodes[right].type == N_NUMBER;
+
+    if(left_number) a = p->nodes[left].value;
+    if(right_number) b = p->nodes[right].value;
+
+    if(left_number && right_number)
+    {
+        double value = 0;
+        int valid = 1;
+
+        switch(node.type)
+        {
+            case N_ADD: value = a + b; break;
+            case N_SUB: value = a - b; break;
+            case N_MUL: value = a * b; break;
+
+            case N_DIV:
+                if(b == 0) valid = 0;
+                else value = a / b;
+                break;
+
+            case N_POW:
+                value = pow(a, b);
+                break;
+
+            default:
+                valid = 0;
+                break;
+        }
+
+        if(valid && isfinite(value))
+        {
+            p->nodes[n].type = N_NUMBER;
+            p->nodes[n].value = value;
+            return n;
+        }
+    }
+
+    switch(node.type)
+    {
+        case N_ADD:
+            if(left_number && a == 0) return right;
+            if(right_number && b == 0) return left;
+            break;
+
+        case N_SUB:
+            if(right_number && b == 0) return left;
+
+            if(left_number && a == 0)
+            {
+                p->nodes[n].type = N_NEG;
+                p->nodes[n].left = right;
+                return n;
+            }
+            break;
+
+        case N_MUL:
+            if((left_number && a == 0) ||
+               (right_number && b == 0))
+            {
+                p->nodes[n].type = N_NUMBER;
+                p->nodes[n].value = 0;
+                return n;
+            }
+
+            if(left_number && a == 1) return right;
+            if(right_number && b == 1) return left;
+
+            /*
+               Combine coefficients:
+               5 * (2 * x) becomes 10 * x.
+            */
+
+            if(left_number &&
+               p->nodes[right].type == N_MUL)
+            {
+                int inner_left = p->nodes[right].left;
+                int inner_right = p->nodes[right].right;
+
+                if(p->nodes[inner_left].type == N_NUMBER)
+                {
+                    double coefficient =
+                        a * p->nodes[inner_left].value;
+
+                    int coefficient_node = number(p, coefficient);
+
+                    if(coefficient_node < 0) return -1;
+
+                    p->nodes[n].left = coefficient_node;
+                    p->nodes[n].right = inner_right;
+                    return n;
+                }
+            }
+
+            if(right_number &&
+               p->nodes[left].type == N_MUL)
+            {
+                int inner_left = p->nodes[left].left;
+                int inner_right = p->nodes[left].right;
+
+                if(p->nodes[inner_left].type == N_NUMBER)
+                {
+                    double coefficient =
+                        b * p->nodes[inner_left].value;
+
+                    int coefficient_node = number(p, coefficient);
+
+                    if(coefficient_node < 0) return -1;
+
+                    p->nodes[n].left = coefficient_node;
+                    p->nodes[n].right = inner_right;
+                    return n;
+                }
+            }
+            break;
+
+        case N_DIV:
+            if(right_number && b == 1) return left;
+            if(left_number && a == 0 && b != 0) return left;
+            break;
+
+        case N_POW:
+            if(right_number && b == 1) return left;
+
+            if(right_number && b == 0)
+            {
+                p->nodes[n].type = N_NUMBER;
+                p->nodes[n].value = 1;
+                return n;
+            }
+
+            if(left_number && a == 1)
+            {
+                p->nodes[n].type = N_NUMBER;
+                p->nodes[n].value = 1;
+                return n;
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    return n;
+}
+
 int parser_differentiate(Parser *p, int root)
 {
     if(root < 0 || root >= p->count)
@@ -587,7 +792,14 @@ int parser_differentiate(Parser *p, int root)
 
     p->error = PARSER_OK;
 
+    int original_count = p->count;
+
     int result = differentiate_node(p, root, 0);
+
+    if(result < 0)
+        return -1;
+
+    result = simplify_node(p, result, original_count, 0);
 
     if(result < 0)
         return -1;
@@ -661,6 +873,67 @@ static int append_text(char *buffer, size_t size,
     return 1;
 }
 
+static const char *superscript_digit(int digit)
+{
+    static const char *digits[] = {
+        "⁰", "¹", "²", "³", "⁴",
+        "⁵", "⁶", "⁷", "⁸", "⁹"
+    };
+
+    if(digit < 0 || digit > 9)
+        return "";
+
+    return digits[digit];
+}
+
+static int format_exponent(char *buffer, size_t size,
+                           double exponent)
+{
+    if(fabs(exponent - round(exponent)) > 0.000001)
+        return 0;
+
+    int value = (int)round(exponent);
+
+    if(value < -99 || value > 99)
+        return 0;
+
+    buffer[0] = '\0';
+
+    if(value < 0)
+    {
+        if(strlen(buffer) + strlen("⁻") >= size)
+            return 0;
+
+        strcat(buffer, "⁻");
+        value = -value;
+    }
+
+    if(value >= 10)
+    {
+        int tens = value / 10;
+        int units = value % 10;
+
+        if(strlen(buffer) + strlen(superscript_digit(tens)) >= size)
+            return 0;
+
+        strcat(buffer, superscript_digit(tens));
+
+        if(strlen(buffer) + strlen(superscript_digit(units)) >= size)
+            return 0;
+
+        strcat(buffer, superscript_digit(units));
+    }
+    else
+    {
+        if(strlen(buffer) + strlen(superscript_digit(value)) >= size)
+            return 0;
+
+        strcat(buffer, superscript_digit(value));
+    }
+
+    return 1;
+}
+
 static int format_node(const Parser *p, int n, char *buffer,
                        size_t size, size_t *used,
                        int parent_precedence, int depth)
@@ -689,14 +962,18 @@ static int format_node(const Parser *p, int n, char *buffer,
             break;
 
         case N_X:
-            if(!append_text(buffer, size, used, "x")) return 0;
+            if(!append_text(buffer, size, used, "x"))
+                return 0;
+
             break;
 
         case N_NEG:
-            if(!append_text(buffer, size, used, "-")) return 0;
+            if(!append_text(buffer, size, used, "-"))
+                return 0;
 
             if(!format_node(p, node->left, buffer, size, used,
-                            own, depth + 1)) return 0;
+                            own, depth + 1))
+                return 0;
 
             break;
 
@@ -716,13 +993,49 @@ static int format_node(const Parser *p, int n, char *buffer,
                 case F_ABS: name = "abs"; break;
             }
 
-            if(!append_text(buffer, size, used, name)) return 0;
-            if(!append_text(buffer, size, used, "(")) return 0;
+            if(!append_text(buffer, size, used, name))
+                return 0;
+
+            if(!append_text(buffer, size, used, "("))
+                return 0;
 
             if(!format_node(p, node->left, buffer, size, used,
-                            0, depth + 1)) return 0;
+                            0, depth + 1))
+                return 0;
 
-            if(!append_text(buffer, size, used, ")")) return 0;
+            if(!append_text(buffer, size, used, ")"))
+                return 0;
+
+            break;
+        }
+
+        case N_POW:
+        {
+            if(!format_node(p, node->left, buffer, size, used,
+                            own, depth + 1))
+                return 0;
+
+            if(p->nodes[node->right].type == N_NUMBER)
+            {
+                char exponent[32];
+
+                if(format_exponent(
+                    exponent, sizeof(exponent),
+                    p->nodes[node->right].value))
+                {
+                    if(!append_text(buffer, size, used, exponent))
+                        return 0;
+
+                    break;
+                }
+            }
+
+            if(!append_text(buffer, size, used, "^"))
+                return 0;
+
+            if(!format_node(p, node->right, buffer, size, used,
+                            own, depth + 1))
+                return 0;
 
             break;
         }
@@ -735,15 +1048,34 @@ static int format_node(const Parser *p, int n, char *buffer,
             {
                 case N_ADD: op = " + "; break;
                 case N_SUB: op = " - "; break;
-                case N_MUL: op = " * "; break;
+                case N_MUL:
+                    op = " * ";
+                    break;
                 case N_DIV: op = " / "; break;
-                case N_POW: op = "^"; break;
             }
 
             if(!format_node(p, node->left, buffer, size, used,
-                            own, depth + 1)) return 0;
+                            own, depth + 1))
+                return 0;
 
-            if(!append_text(buffer, size, used, op)) return 0;
+            if(node->type == N_MUL)
+            {
+                /*
+                   Display numerical coefficients without
+                   an unnecessary multiplication symbol.
+                */
+
+                if(p->nodes[node->left].type == N_NUMBER &&
+                   (p->nodes[node->right].type == N_X ||
+                    p->nodes[node->right].type == N_POW ||
+                    p->nodes[node->right].type == N_FUNC))
+                {
+                    op = "";
+                }
+            }
+
+            if(!append_text(buffer, size, used, op))
+                return 0;
 
             int right_precedence = own;
 
@@ -751,7 +1083,8 @@ static int format_node(const Parser *p, int n, char *buffer,
                 right_precedence++;
 
             if(!format_node(p, node->right, buffer, size, used,
-                            right_precedence, depth + 1)) return 0;
+                            right_precedence, depth + 1))
+                return 0;
 
             break;
         }
