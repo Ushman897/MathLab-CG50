@@ -363,25 +363,22 @@ int parser_integrate_definite(Parser *parser, int root,
 
     format_number(*result, result_text, sizeof(result_text));
 
-    /* Line 1: original integral and antiderivative.
-       Already added by parser_integrate(). */
-
-    /* Line 2: apply the limits. */
+    /* Apply the limits. */
     snprintf(line, sizeof(line), "[%s]_%s^%s",
              expression, lower_text, upper_text);
     add_line(working, line);
 
-    /* Line 3: substitute the upper and lower limits. */
+    /* Substitute the upper and lower limits. */
     snprintf(line, sizeof(line), "=%s - %s",
              upper_expression, lower_expression);
     add_line(working, line);
 
-    /* Line 4: simplify the evaluated terms. */
+    /* Simplify the evaluated terms. */
     snprintf(line, sizeof(line), "=%s - %s",
              upper_value_text, lower_value_text);
     add_line(working, line);
 
-    /* Line 5: final answer. */
+    /* Final answer. */
     snprintf(line, sizeof(line), "=%s", result_text);
     add_line(working, line);
 
