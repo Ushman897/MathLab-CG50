@@ -248,28 +248,42 @@ static void format_number(double value, char *buffer, size_t size)
     snprintf(buffer, size, "%.8g", value);
 }
 
-static void substitute_x(const char *source, double value,
-                         char *destination, size_t size)
+/*
+   Replaces every standalone x in the formatted
+   expression with the supplied numerical value.
+   UTF-8 superscript characters are preserved.
+*/
+static int substitute_x(const char *source, double value,
+                        char *destination, size_t size)
 {
     char number[32];
-
     format_number(value, number, sizeof(number));
 
     size_t used = 0;
     size_t number_length = strlen(number);
 
-    for(size_t i = 0; source[i] && used + 1 < size; i++) {
-        if(source[i] == 'x') {
-            if(used + number_length >= size) break;
+    for(size_t i = 0; source[i] != '\0';)
+    {
+        if(source[i] == 'x')
+        {
+            if(used + number_length >= size)
+                return 0;
 
             memcpy(destination + used, number, number_length);
             used += number_length;
-        } else {
-            destination[used++] = source[i];
+            i++;
+        }
+        else
+        {
+            if(used + 1 >= size)
+                return 0;
+
+            destination[used++] = source[i++];
         }
     }
 
     destination[used] = '\0';
+    return 1;
 }
 
 int parser_integrate(Parser *parser, int root,
@@ -313,12 +327,14 @@ int parser_integrate_definite(Parser *parser, int root,
                               IntegralWorking *working,
                               double *result)
 {
-    if(!parser || !working || !result) return 0;
+    if(!parser || !working || !result)
+        return 0;
 
     int antiderivative =
         parser_integrate(parser, root, working);
 
-    if(antiderivative < 0) return 0;
+    if(antiderivative < 0)
+        return 0;
 
     double upper_value;
     double lower_value;
@@ -346,11 +362,13 @@ int parser_integrate_definite(Parser *parser, int root,
                       expression, sizeof(expression)))
         return 0;
 
-    substitute_x(expression, upper, upper_expression,
-                 sizeof(upper_expression));
+    if(!substitute_x(expression, upper,
+                     upper_expression, sizeof(upper_expression)))
+        return 0;
 
-    substitute_x(expression, lower, lower_expression,
-                 sizeof(lower_expression));
+    if(!substitute_x(expression, lower,
+                     lower_expression, sizeof(lower_expression)))
+        return 0;
 
     format_number(lower, lower_text, sizeof(lower_text));
     format_number(upper, upper_text, sizeof(upper_text));
@@ -363,22 +381,22 @@ int parser_integrate_definite(Parser *parser, int root,
 
     format_number(*result, result_text, sizeof(result_text));
 
-    /* Show the antiderivative and both limits clearly. */
+    /* Antiderivative with limits. */
     snprintf(line, sizeof(line), "[%s] from %s to %s",
              expression, lower_text, upper_text);
     add_line(working, line);
 
-    /* Show the upper and lower substitutions. */
+    /* Substitute upper and lower limits. */
     snprintf(line, sizeof(line), "= (%s) - (%s)",
              upper_expression, lower_expression);
     add_line(working, line);
 
-    /* Show the evaluated terms. */
+    /* Evaluate both terms. */
     snprintf(line, sizeof(line), "= %s - %s",
              upper_value_text, lower_value_text);
     add_line(working, line);
 
-    /* Show the final answer. */
+    /* Final numerical answer. */
     snprintf(line, sizeof(line), "= %s", result_text);
     add_line(working, line);
 
