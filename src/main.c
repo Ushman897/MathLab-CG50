@@ -18,9 +18,9 @@
 #define INPUT_SIZE 64
 #define RESULT_SIZE 128
 
-#define WORKING_VISIBLE 5
+#define WORKING_VISIBLE 3
 #define WORKING_Y 101
-#define WORKING_SPACING 16
+#define WORKING_SPACING 25
 
 typedef enum {
     EQUATION, DIFFERENTIATE, INTEGRATE,
@@ -60,14 +60,6 @@ static void draw_integral_symbol(int x, int y)
     dline(x, y + 21, x - 2, y + 20, WHITE);
 }
 
-/*
-   Converts UTF-8 superscript digits into visible
-   raised normal digits.
-
-   This avoids relying on calculator font support
-   for Unicode mathematical characters.
-*/
-
 static int superscript_character(
     const unsigned char *s,
     char *digit
@@ -97,11 +89,6 @@ static int superscript_character(
 
     return 0;
 }
-
-/*
-   Draws text while placing superscript digits
-   slightly above the normal text baseline.
-*/
 
 static void draw_math_text(int x, int y, int color,
                            const char *text)
@@ -135,13 +122,15 @@ static void draw_math_text(int x, int y, int color,
 }
 
 /*
-   Draws a simple stacked fraction when a formatted
-   expression contains " / ".
+   Draws one simple fraction, with any suffix such
+   as "+ C" placed normally after the fraction.
 
-   Other text is rendered normally, with superscripts.
+   Expressions containing brackets or multiple
+   fractions are kept inline to avoid incorrect
+   fraction grouping.
 */
 
-static void draw_math_expression(
+static void draw_fraction_expression(
     int x,
     int y,
     int color,
@@ -150,7 +139,10 @@ static void draw_math_expression(
 {
     const char *slash = strstr(text, " / ");
 
-    if(!slash)
+    if(!slash ||
+       strchr(text, '[') ||
+       strchr(text, ']') ||
+       strstr(slash + 3, " / "))
     {
         draw_math_text(x, y, color, text);
         return;
@@ -158,6 +150,7 @@ static void draw_math_expression(
 
     char numerator[RESULT_SIZE];
     char denominator[RESULT_SIZE];
+    char suffix[RESULT_SIZE];
 
     size_t numerator_length = slash - text;
 
@@ -167,7 +160,27 @@ static void draw_math_expression(
     memcpy(numerator, text, numerator_length);
     numerator[numerator_length] = '\0';
 
-    snprintf(denominator, sizeof(denominator), "%s", slash + 3);
+    const char *denominator_start = slash + 3;
+    const char *suffix_start = strstr(denominator_start, " + ");
+
+    if(suffix_start)
+    {
+        size_t denominator_length = suffix_start - denominator_start;
+
+        if(denominator_length >= sizeof(denominator))
+            denominator_length = sizeof(denominator) - 1;
+
+        memcpy(denominator, denominator_start, denominator_length);
+        denominator[denominator_length] = '\0';
+
+        snprintf(suffix, sizeof(suffix), "%s", suffix_start);
+    }
+    else
+    {
+        snprintf(denominator, sizeof(denominator),
+                 "%s", denominator_start);
+        suffix[0] = '\0';
+    }
 
     int numerator_width = strlen(numerator) * 7;
     int denominator_width = strlen(denominator) * 7;
@@ -183,6 +196,52 @@ static void draw_math_expression(
     dline(x, y + 3, x + width, y + 3, color);
 
     draw_math_text(denominator_x, y + 7, color, denominator);
+
+    if(suffix[0])
+        draw_math_text(x + width + 7, y, color, suffix);
+}
+
+/*
+   Separates equations before rendering fractions.
+   This prevents the left side of an equation from
+   accidentally becoming part of the numerator.
+*/
+
+static void draw_math_expression(
+    int x,
+    int y,
+    int color,
+    const char *text
+)
+{
+    const char *equals = strstr(text, " = ");
+
+    if(equals)
+    {
+        char left[RESULT_SIZE];
+        size_t left_length = equals - text;
+
+        if(left_length >= sizeof(left))
+            left_length = sizeof(left) - 1;
+
+        memcpy(left, text, left_length);
+        left[left_length] = '\0';
+
+        draw_math_text(x, y, color, left);
+
+        int next_x = x + strlen(left) * 7 + 9;
+        draw_math_text(next_x, y, color, "=");
+
+        next_x += 14;
+
+        draw_fraction_expression(
+            next_x, y, color, equals + 3
+        );
+
+        return;
+    }
+
+    draw_fraction_expression(x, y, color, text);
 }
 
 static void draw_working_line(int x, int y, const char *line)
@@ -624,7 +683,16 @@ static void draw_integration_result(int scroll, int definite)
           definite ? "DEFINITE INTEGRAL" : "INDEFINITE INTEGRAL");
 
     dtext(12, 29, MUTED, "ANSWER");
-    draw_math_expression(12, 48, WHITE, result_text);
+
+    /*
+       A definite answer is a plain numerical value.
+       Draw it directly so it cannot be mistaken
+       for part of a fraction.
+    */
+    if(definite)
+        draw_math_text(12, 48, WHITE, result_text);
+    else
+        draw_math_expression(12, 48, WHITE, result_text);
 
     drect(12, 72, 371, 73, BORDER);
     dtext(12, 80, CYAN, "WORKING");
@@ -666,10 +734,10 @@ static void draw_integration_result(int scroll, int definite)
                      : integral_working.count,
                  integral_working.count);
 
-        dtext(285, 174, MUTED, position);
+        dtext(285, 178, MUTED, position);
     }
 
-    dtext(12, 174, MUTED, "UP/DOWN: scroll");
+    dtext(12, 178, MUTED, "UP/DOWN: scroll");
 
     footer();
     dupdate();
