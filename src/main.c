@@ -51,13 +51,13 @@ static int show_result;
 
 static void draw_integral_symbol(int x, int y)
 {
-    dline(x + 11, y - 5, x + 8, y - 5, WHITE);
-    dline(x + 8, y - 5, x + 6, y - 3, WHITE);
-    dline(x + 6, y - 3, x + 5, y + 2, WHITE);
-    dline(x + 5, y + 2, x + 4, y + 12, WHITE);
-    dline(x + 4, y + 12, x + 2, y + 19, WHITE);
-    dline(x + 2, y + 19, x, y + 21, WHITE);
-    dline(x, y + 21, x - 2, y + 20, WHITE);
+    /* Smaller integral symbol to prevent overlap. */
+    dline(x + 9, y - 4, x + 6, y - 4, WHITE);
+    dline(x + 6, y - 4, x + 5, y - 2, WHITE);
+    dline(x + 5, y - 2, x + 4, y + 3, WHITE);
+    dline(x + 4, y + 3, x + 3, y + 10, WHITE);
+    dline(x + 3, y + 10, x + 1, y + 14, WHITE);
+    dline(x + 1, y + 14, x - 1, y + 15, WHITE);
 }
 
 static int superscript_character(
@@ -120,15 +120,6 @@ static void draw_math_text(int x, int y, int color,
         i++;
     }
 }
-
-/*
-   Draws one simple fraction, with any suffix such
-   as "+ C" placed normally after the fraction.
-
-   Expressions containing brackets or multiple
-   fractions are kept inline to avoid incorrect
-   fraction grouping.
-*/
 
 static void draw_fraction_expression(
     int x,
@@ -201,12 +192,6 @@ static void draw_fraction_expression(
         draw_math_text(x + width + 7, y, color, suffix);
 }
 
-/*
-   Separates equations before rendering fractions.
-   This prevents the left side of an equation from
-   accidentally becoming part of the numerator.
-*/
-
 static void draw_math_expression(
     int x,
     int y,
@@ -253,7 +238,7 @@ static void draw_working_line(int x, int y, const char *line)
         draw_integral_symbol(x + 3, y + 5);
 
         draw_math_expression(
-            x + 25, y + 2, WHITE, line + 3
+            x + 17, y + 2, WHITE, line + 3
         );
     }
     else
@@ -684,11 +669,6 @@ static void draw_integration_result(int scroll, int definite)
 
     dtext(12, 29, MUTED, "ANSWER");
 
-    /*
-       A definite answer is a plain numerical value.
-       Draw it directly so it cannot be mistaken
-       for part of a fraction.
-    */
     if(definite)
         draw_math_text(12, 48, WHITE, result_text);
     else
