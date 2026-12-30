@@ -363,23 +363,23 @@ int parser_integrate_definite(Parser *parser, int root,
 
     format_number(*result, result_text, sizeof(result_text));
 
-    /* Antiderivative with explicitly grouped limits. */
-    snprintf(line, sizeof(line), "[%s]_{%s}^{%s}",
+    /* Show the antiderivative and both limits clearly. */
+    snprintf(line, sizeof(line), "[%s] from %s to %s",
              expression, lower_text, upper_text);
     add_line(working, line);
 
-    /* Substitute the upper and lower limits. */
-    snprintf(line, sizeof(line), "=%s - %s",
+    /* Show the upper and lower substitutions. */
+    snprintf(line, sizeof(line), "= (%s) - (%s)",
              upper_expression, lower_expression);
     add_line(working, line);
 
-    /* Simplify the evaluated terms. */
-    snprintf(line, sizeof(line), "=%s - %s",
+    /* Show the evaluated terms. */
+    snprintf(line, sizeof(line), "= %s - %s",
              upper_value_text, lower_value_text);
     add_line(working, line);
 
-    /* Final answer. */
-    snprintf(line, sizeof(line), "=%s", result_text);
+    /* Show the final answer. */
+    snprintf(line, sizeof(line), "= %s", result_text);
     add_line(working, line);
 
     working->numerical_result = *result;
