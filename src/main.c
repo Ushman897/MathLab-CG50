@@ -8,12 +8,12 @@
 
 #include "parser.h"
 
-#define BG       C_RGB(7, 18, 35)
-#define PANEL    C_RGB(15, 37, 57)
+#define BG       C_RGB(0, 0, 0)
+#define PANEL    C_RGB(18, 18, 18)
 #define CYAN     C_RGB(40, 210, 240)
-#define WHITE    C_RGB(245, 248, 252)
-#define MUTED    C_RGB(145, 170, 190)
-#define BORDER   C_RGB(35, 75, 100)
+#define WHITE    C_RGB(255, 255, 255)
+#define MUTED    C_RGB(175, 175, 175)
+#define BORDER   C_RGB(65, 65, 65)
 
 #define INPUT_SIZE 64
 #define RESULT_SIZE 128
@@ -44,7 +44,7 @@ static void background(void)
     dclear(BG);
     drect(0, 0, 383, 34, PANEL);
     dtext(12, 9, CYAN, "MATHLAB");
-    dtext(310, 12, MUTED, "CG50");
+    dtext(310, 12, WHITE, "CG50");
     drect(0, 35, 383, 36, BORDER);
 }
 
@@ -52,7 +52,7 @@ static void footer(void)
 {
     drect(0, 190, 383, 191, BORDER);
     dtext(12, 201, CYAN, "F1-F6 SELECT");
-    dtext(285, 201, MUTED, "EXIT");
+    dtext(285, 201, WHITE, "EXIT");
 }
 
 static void button(int x, int y, int number)
@@ -153,7 +153,7 @@ static void calculate(void)
             long long fraction = scaled % 1000000;
 
             snprintf(result_text, sizeof(result_text),
-                     "%sResult: %lld.%06lld",
+                     "Result: %s%lld.%06lld",
                      answer < 0 ? "-" : "",
                      whole, fraction);
 
@@ -212,7 +212,7 @@ static void draw_expression(void)
     background();
 
     dtext(12, 49, CYAN, "EXPRESSION EVALUATOR");
-    dtext(12, 67, MUTED, "Enter an expression:");
+    dtext(12, 67, WHITE, "Enter an expression:");
 
     drect(12, 86, 371, 114, PANEL);
     dtext(18, 96, WHITE,
@@ -221,9 +221,12 @@ static void draw_expression(void)
     dtext(12, 127, MUTED, "Evaluation value: x = 2");
 
     if(show_result)
-        dtext(12, 148, CYAN, result_text);
+    {
+        dtext(12, 148, CYAN, "RESULT");
+        dtext(12, 163, WHITE, result_text);
+    }
 
-    dtext(12, 169, MUTED, "EXE: calculate  DEL: erase");
+    dtext(12, 181, MUTED, "EXE: calculate  DEL: erase");
 
     footer();
     dupdate();
@@ -233,8 +236,8 @@ static void draw_differentiation(void)
 {
     background();
 
-    dtext(12, 49, CYAN, "SYMBOLIC DIFFERENTIATION");
-    dtext(12, 67, MUTED, "Enter f(x):");
+    dtext(12, 49, CYAN, "DIFFERENTIATION");
+    dtext(12, 67, WHITE, "Enter f(x):");
 
     drect(12, 86, 371, 114, PANEL);
     dtext(18, 96, WHITE,
@@ -243,9 +246,12 @@ static void draw_differentiation(void)
     dtext(12, 127, MUTED, "Derivative: df/dx");
 
     if(show_result)
-        dtext(12, 148, CYAN, result_text);
+    {
+        dtext(12, 148, CYAN, "RESULT");
+        dtext(12, 163, WHITE, result_text);
+    }
 
-    dtext(12, 169, MUTED, "EXE: differentiate  DEL: erase");
+    dtext(12, 181, MUTED, "EXE: differentiate  DEL: erase");
 
     footer();
     dupdate();
@@ -257,21 +263,10 @@ static void input_key(int key, int shift)
     {
         switch(key)
         {
-            case KEY_DOT:
-                append("=");
-                break;
-
-            case KEY_SQUARE:
-                append("sqrt(");
-                break;
-
-            case KEY_LN:
-                append("e^(");
-                break;
-
-            case KEY_LOG:
-                append("10^(");
-                break;
+            case KEY_DOT: append("="); break;
+            case KEY_SQUARE: append("sqrt("); break;
+            case KEY_LN: append("e^("); break;
+            case KEY_LOG: append("10^("); break;
 
             default:
                 input_key(key, 0);
