@@ -1,10 +1,9 @@
+
 #include "parser.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-
-/* Node types - must match parser.c */
 
 enum {
     N_NUMBER,
@@ -18,8 +17,6 @@ enum {
     N_FUNC
 };
 
-/* Function types - must match parser.c */
-
 enum {
     F_SIN,
     F_COS,
@@ -31,320 +28,236 @@ enum {
     F_ABS
 };
 
-/* Create a node */
-
-static int make_node(
-    Parser *p,
-    int type,
-    int left,
-    int right,
-    int function,
-    double value
-) {
-    if (p->count >= PARSER_MAX_NODES)
-        return -1;
+static int add_node(Parser *p, int type, int left, int right,
+                    double value, int function)
+{
+    if(p->count >= PARSER_MAX_NODES) return -1;
 
     int index = p->count++;
-
     p->nodes[index].type = type;
     p->nodes[index].left = left;
     p->nodes[index].right = right;
-    p->nodes[index].function = function;
     p->nodes[index].value = value;
+    p->nodes[index].function = function;
 
     return index;
 }
 
-static int make_number(Parser *p, double value)
+static int number_node(Parser *p, double value)
 {
-    return make_node(p, N_NUMBER, -1, -1, 0, value);
+    return add_node(p, N_NUMBER, -1, -1, value, 0);
 }
 
-static int make_binary(Parser *p, int type, int left, int right)
+static int x_node(Parser *p)
 {
-    if (left < 0 || right < 0)
+    return add_node(p, N_X, -1, -1, 0, 0);
+}
+
+static int binary_node(Parser *p, int type, int left, int right)
+{
+    return add_node(p, type, left, right, 0, 0);
+}
+
+static int function_node(Parser *p, int function, int child)
+{
+    return add_node(p, N_FUNC, child, -1, 0, function);
+}
+
+static int integrate_node(Parser *p, int root, int depth)
+{
+    if(root < 0 || root >= p->count || depth > PARSER_MAX_DEPTH)
         return -1;
 
-    return make_node(p, type, left, right, 0, 0);
-}
+    ParserNode n = p->nodes[root];
 
-static int make_function(Parser *p, int function, int argument)
-{
-    if (argument < 0)
-        return -1;
-
-    return make_node(p, N_FUNC, argument, -1, function, 0);
-}
-
-/* Add a line to the working */
-
-static void add_step(IntegralWorking *working, const char *line)
-{
-    if (working->count >= INTEGRAL_MAX_STEPS)
-        return;
-
-    snprintf(
-        working->lines[working->count],
-        INTEGRAL_STEP_SIZE,
-        "%s",
-        line
-    );
-
-    working->count++;
-}
-
-/* Format an expression */
-
-static int format_expression(
-    const Parser *p,
-    int root,
-    char *buffer,
-    size_t size
-) {
-    if (root < 0 || size == 0)
-        return 0;
-
-    return parser_format(p, root, buffer, size);
-}
-
-/* Check node types */
-
-static int is_number(const Parser *p, int node)
-{
-    return node >= 0 &&
-           node < p->count &&
-           p->nodes[node].type == N_NUMBER;
-}
-
-static int is_x(const Parser *p, int node)
-{
-    return node >= 0 &&
-           node < p->count &&
-           p->nodes[node].type == N_X;
-}
-
-/* Build a product */
-
-static int make_product(Parser *p, int a, int b)
-{
-    return make_binary(p, N_MUL, a, b);
-}
-
-/* Integration engine */
-
-static int integrate_node(Parser *p, int node)
-{
-    if (node < 0 || node >= p->count)
-        return -1;
-
-    ParserNode current = p->nodes[node];
-
-    /* Constant */
-
-    if (current.type == N_NUMBER) {
-        int x = make_node(p, N_X, -1, -1, 0, 0);
-
-        return make_product(
-            p,
-            make_number(p, current.value),
-            x
-        );
+    if(n.type == N_NUMBER) {
+        int x = x_node(p);
+        int c = number_node(p, n.value);
+        if(x < 0 || c < 0) return -1;
+        return binary_node(p, N_MUL, c, x);
     }
 
-    /* x */
+    if(n.type == N_X) {
+        int x = x_node(p);
+        int two = number_node(p, 2);
+        if(x < 0 || two < 0) return -1;
 
-    if (current.type == N_X) {
-        int x = make_node(p, N_X, -1, -1, 0, 0);
-        int power = make_number(p, 2);
-        int numerator = make_binary(p, N_POW, x, power);
+        int power = binary_node(p, N_POW, x, two);
+        int divisor = number_node(p, 2);
+        if(power < 0 || divisor < 0) return -1;
 
-        return make_binary(
-            p,
-            N_DIV,
-            numerator,
-            make_number(p, 2)
-        );
+        return binary_node(p, N_DIV, power, divisor);
     }
 
-    /* Addition */
+    if(n.type == N_ADD || n.type == N_SUB) {
+        int left = integrate_node(p, n.left, depth + 1);
+        int right = integrate_node(p, n.right, depth + 1);
+        if(left < 0 || right < 0) return -1;
 
-    if (current.type == N_ADD) {
-        int left = integrate_node(p, current.left);
-        int right = integrate_node(p, current.right);
-
-        return make_binary(p, N_ADD, left, right);
+        return binary_node(p, n.type, left, right);
     }
 
-    /* Subtraction */
-
-    if (current.type == N_SUB) {
-        int left = integrate_node(p, current.left);
-        int right = integrate_node(p, current.right);
-
-        return make_binary(p, N_SUB, left, right);
+    if(n.type == N_NEG) {
+        int child = integrate_node(p, n.left, depth + 1);
+        if(child < 0) return -1;
+        return add_node(p, N_NEG, child, -1, 0, 0);
     }
 
-    /* Constant multiplication */
+    if(n.type == N_MUL) {
+        ParserNode a = p->nodes[n.left];
+        ParserNode b = p->nodes[n.right];
 
-    if (current.type == N_MUL) {
-        int coefficient = -1;
-        int expression = -1;
-
-        if (is_number(p, current.left)) {
-            coefficient = current.left;
-            expression = current.right;
-        }
-        else if (is_number(p, current.right)) {
-            coefficient = current.right;
-            expression = current.left;
+        if(a.type == N_NUMBER) {
+            int integrated = integrate_node(p, n.right, depth + 1);
+            int constant = number_node(p, a.value);
+            if(integrated < 0 || constant < 0) return -1;
+            return binary_node(p, N_MUL, constant, integrated);
         }
 
-        if (coefficient >= 0) {
-            int integrated = integrate_node(p, expression);
-
-            if (integrated < 0)
-                return -1;
-
-            int number = make_number(
-                p,
-                p->nodes[coefficient].value
-            );
-
-            return make_product(p, number, integrated);
+        if(b.type == N_NUMBER) {
+            int integrated = integrate_node(p, n.left, depth + 1);
+            int constant = number_node(p, b.value);
+            if(integrated < 0 || constant < 0) return -1;
+            return binary_node(p, N_MUL, integrated, constant);
         }
 
         return -1;
     }
 
-    /* Division by a constant */
+    if(n.type == N_DIV) {
+        ParserNode denominator = p->nodes[n.right];
 
-    if (current.type == N_DIV && is_number(p, current.right)) {
-        double divisor = p->nodes[current.right].value;
-
-        if (fabs(divisor) < 1e-12)
+        if(denominator.type != N_NUMBER ||
+           denominator.value == 0)
             return -1;
 
-        int integrated = integrate_node(p, current.left);
+        int integrated = integrate_node(p, n.left, depth + 1);
+        int divisor = number_node(p, denominator.value);
 
-        if (integrated < 0)
+        if(integrated < 0 || divisor < 0) return -1;
+        return binary_node(p, N_DIV, integrated, divisor);
+    }
+
+    if(n.type == N_POW) {
+        ParserNode exponent = p->nodes[n.right];
+
+        if(p->nodes[n.left].type != N_X ||
+           exponent.type != N_NUMBER)
             return -1;
 
-        return make_binary(
-            p,
-            N_DIV,
-            integrated,
-            make_number(p, divisor)
-        );
-    }
+        double power_value = exponent.value;
 
-    /* Powers of x */
-
-    if (current.type == N_POW &&
-        is_x(p, current.left) &&
-        is_number(p, current.right)) {
-
-        double exponent = p->nodes[current.right].value;
-
-        /* Integral of x^-1 */
-
-        if (fabs(exponent + 1.0) < 1e-12) {
-            int x = make_node(p, N_X, -1, -1, 0, 0);
-            int absolute = make_function(p, F_ABS, x);
-
-            return make_function(p, F_LN, absolute);
+        if(fabs(power_value + 1.0) < 1e-10) {
+            int x = x_node(p);
+            int absolute = function_node(p, F_ABS, x);
+            if(x < 0 || absolute < 0) return -1;
+            return function_node(p, F_LN, absolute);
         }
 
-        /* Power rule */
+        double new_power = power_value + 1.0;
 
-        double new_exponent = exponent + 1.0;
+        int x = x_node(p);
+        int power = number_node(p, new_power);
+        int divisor = number_node(p, new_power);
 
-        int x = make_node(p, N_X, -1, -1, 0, 0);
-        int power = make_number(p, new_exponent);
+        if(x < 0 || power < 0 || divisor < 0) return -1;
 
-        int numerator = make_binary(p, N_POW, x, power);
+        int numerator = binary_node(p, N_POW, x, power);
+        if(numerator < 0) return -1;
 
-        return make_binary(
-            p,
-            N_DIV,
-            numerator,
-            make_number(p, new_exponent)
-        );
+        return binary_node(p, N_DIV, numerator, divisor);
     }
 
-    /* Basic functions */
+    if(n.type == N_FUNC) {
+        if(n.function == F_EXP &&
+           p->nodes[n.left].type == N_X) {
+            int x = x_node(p);
+            if(x < 0) return -1;
+            return function_node(p, F_EXP, x);
+        }
 
-    if (current.type == N_FUNC && is_x(p, current.left)) {
+        if(n.function == F_SIN &&
+           p->nodes[n.left].type == N_X) {
+            int x = x_node(p);
+            if(x < 0) return -1;
+            int cosine = function_node(p, F_COS, x);
+            if(cosine < 0) return -1;
+            return add_node(p, N_NEG, cosine, -1, 0, 0);
+        }
 
-        int x;
-
-        switch (current.function) {
-
-            case F_EXP:
-                x = make_node(p, N_X, -1, -1, 0, 0);
-                return make_function(p, F_EXP, x);
-
-            case F_SIN:
-                x = make_node(p, N_X, -1, -1, 0, 0);
-
-                return make_node(
-                    p,
-                    N_NEG,
-                    make_function(p, F_COS, x),
-                    -1,
-                    0,
-                    0
-                );
-
-            case F_COS:
-                x = make_node(p, N_X, -1, -1, 0, 0);
-                return make_function(p, F_SIN, x);
-
-            default:
-                return -1;
+        if(n.function == F_COS &&
+           p->nodes[n.left].type == N_X) {
+            int x = x_node(p);
+            if(x < 0) return -1;
+            return function_node(p, F_SIN, x);
         }
     }
-
-    /* Unsupported expression */
 
     return -1;
 }
 
-/* Indefinite integration */
+static void add_line(IntegralWorking *working, const char *line)
+{
+    if(working->count >= INTEGRAL_MAX_STEPS) return;
 
-int parser_integrate(
-    Parser *p,
-    int root,
-    IntegralWorking *working
-) {
-    if (!p || !working || root < 0 || root >= p->count)
-        return -1;
+    snprintf(working->lines[working->count],
+             INTEGRAL_STEP_SIZE, "%s", line);
+
+    working->count++;
+}
+
+/* Replace x in a formatted expression with a numerical value. */
+static void substitute_x(const char *source, double value,
+                         char *destination, size_t size)
+{
+    char number[32];
+    snprintf(number, sizeof(number), "%.8g", value);
+
+    size_t used = 0;
+
+    for(size_t i = 0; source[i] && used + 1 < size; i++) {
+        if(source[i] == 'x') {
+            size_t length = strlen(number);
+            if(used + length >= size) break;
+
+            memcpy(destination + used, number, length);
+            used += length;
+        } else {
+            destination[used++] = source[i];
+        }
+    }
+
+    destination[used] = '\0';
+}
+
+int parser_integrate(Parser *parser, int root,
+                     IntegralWorking *working)
+{
+    if(!parser || !working) return -1;
 
     memset(working, 0, sizeof(*working));
 
-    char original[INTEGRAL_STEP_SIZE];
-    char answer[INTEGRAL_STEP_SIZE];
+    int result = integrate_node(parser, root, 0);
+    if(result < 0) {
+        working->success = 0;
+        return -1;
+    }
+
+    char original[INTEGRAL_STEP_SIZE / 2];
+    char antiderivative[INTEGRAL_STEP_SIZE / 2];
     char line[INTEGRAL_STEP_SIZE];
 
-    if (!format_expression(p, root, original, sizeof(original)))
+    if(!parser_format(parser, root, original, sizeof(original)) ||
+       !parser_format(parser, result, antiderivative,
+                      sizeof(antiderivative))) {
+        working->success = 0;
         return -1;
+    }
 
-    int result = integrate_node(p, root);
+    snprintf(line, sizeof(line), "∫ %s dx = %s + C",
+             original, antiderivative);
 
-    if (result < 0)
-        return -1;
-
-    if (!format_expression(p, result, answer, sizeof(answer)))
-        return -1;
-
-    snprintf(
-        line,
-        sizeof(line),
-        "INT(%s) = %s + C",
-        original,
-        answer
-    );
-
-    add_step(working, line);
+    add_line(working, line);
 
     working->success = 1;
     working->technique = INTEGRAL_TECHNIQUE_POWER;
@@ -352,57 +265,62 @@ int parser_integrate(
     return result;
 }
 
-/* Definite integration */
+int parser_integrate_definite(Parser *parser, int root,
+                              double lower, double upper,
+                              IntegralWorking *working,
+                              double *result)
+{
+    if(!parser || !working || !result) return 0;
 
-int parser_integrate_definite(
-    Parser *p,
-    int root,
-    double lower,
-    double upper,
-    IntegralWorking *working,
-    double *result
-) {
-    if (!p || !working || !result)
-        return 0;
+    int antiderivative = parser_integrate(parser, root, working);
+    if(antiderivative < 0) return 0;
 
-    int antiderivative = parser_integrate(p, root, working);
+    double upper_value, lower_value;
 
-    if (antiderivative < 0)
-        return 0;
-
-    double upper_value;
-    double lower_value;
-
-    if (parser_evaluate(
-        p,
-        antiderivative,
-        upper,
-        &upper_value
-    ) != PARSER_OK)
-        return 0;
-
-    if (parser_evaluate(
-        p,
-        antiderivative,
-        lower,
-        &lower_value
-    ) != PARSER_OK)
+    if(parser_evaluate(parser, antiderivative, upper,
+                       &upper_value) != PARSER_OK ||
+       parser_evaluate(parser, antiderivative, lower,
+                       &lower_value) != PARSER_OK)
         return 0;
 
     *result = upper_value - lower_value;
 
+    char expression[INTEGRAL_STEP_SIZE / 2];
+    char upper_expression[INTEGRAL_STEP_SIZE / 2];
+    char lower_expression[INTEGRAL_STEP_SIZE / 2];
     char line[INTEGRAL_STEP_SIZE];
+    char lower_text[32], upper_text[32];
 
-    snprintf(
-        line,
-        sizeof(line),
-        "%.8g - %.8g = %.8g",
-        upper_value,
-        lower_value,
-        *result
-    );
+    if(!parser_format(parser, antiderivative,
+                      expression, sizeof(expression)))
+        return 0;
 
-    add_step(working, line);
+    substitute_x(expression, upper, upper_expression,
+                 sizeof(upper_expression));
+    substitute_x(expression, lower, lower_expression,
+                 sizeof(lower_expression));
+
+    snprintf(lower_text, sizeof(lower_text), "%.8g", lower);
+    snprintf(upper_text, sizeof(upper_text), "%.8g", upper);
+
+    /* Apply the limits to the antiderivative. */
+    snprintf(line, sizeof(line), "[%s]_%s^%s",
+             expression, lower_text, upper_text);
+    add_line(working, line);
+
+    /* Substitute the upper and lower limits. */
+    snprintf(line, sizeof(line), "=%s - %s",
+             upper_expression, lower_expression);
+    add_line(working, line);
+
+    /* Show the evaluated upper and lower terms. */
+    snprintf(line, sizeof(line), "=%.8g - %.8g",
+             upper_value, lower_value);
+    add_line(working, line);
+
+    /* Final answer. */
+    snprintf(line, sizeof(line), "=%.8g", *result);
+    add_line(working, line);
 
     working->numerical_result = *result;
     working->has_numerical_result = 1;
