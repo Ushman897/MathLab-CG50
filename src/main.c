@@ -40,45 +40,38 @@ static char result_text[RESULT_SIZE];
 static int show_result;
 
 /* --------------------------------------------------
-   SMALL SUPERSCRIPT FONT
+   SUPERSCRIPT FONT: 5 x 7 PIXELS
    -------------------------------------------------- */
 
-static const unsigned char tiny_digits[10][5] = {
-    {7, 5, 5, 5, 7}, /* 0 */
-    {2, 6, 2, 2, 7}, /* 1 */
-    {7, 1, 7, 4, 7}, /* 2 */
-    {7, 1, 7, 1, 7}, /* 3 */
-    {5, 5, 7, 1, 1}, /* 4 */
-    {7, 4, 7, 1, 7}, /* 5 */
-    {7, 4, 7, 5, 7}, /* 6 */
-    {7, 1, 1, 1, 1}, /* 7 */
-    {7, 5, 7, 5, 7}, /* 8 */
-    {7, 5, 7, 1, 7}  /* 9 */
+static const unsigned char tiny_digits[10][7] = {
+    {14, 17, 19, 21, 25, 17, 14}, /* 0 */
+    {4, 12, 4, 4, 4, 4, 14},      /* 1 */
+    {14, 17, 1, 2, 4, 8, 31},     /* 2 */
+    {30, 1, 1, 14, 1, 1, 30},     /* 3 */
+    {2, 6, 10, 18, 31, 2, 2},     /* 4 */
+    {31, 16, 16, 30, 1, 1, 30},   /* 5 */
+    {6, 8, 16, 30, 17, 17, 14},   /* 6 */
+    {31, 1, 2, 4, 8, 8, 8},       /* 7 */
+    {14, 17, 17, 14, 17, 17, 14}, /* 8 */
+    {14, 17, 17, 15, 1, 2, 12}    /* 9 */
 };
 
-/* Draw one small digit using individual pixels. */
 static void draw_tiny_digit(int x, int y, int digit)
 {
     if(digit < 0 || digit > 9)
         return;
 
-    for(int row = 0; row < 5; row++)
+    for(int row = 0; row < 7; row++)
     {
-        for(int col = 0; col < 3; col++)
+        for(int col = 0; col < 5; col++)
         {
-            if(tiny_digits[digit][row] & (1 << (2 - col)))
+            if(tiny_digits[digit][row] & (1 << (4 - col)))
                 drect(x + col, y + row,
                       x + col, y + row, WHITE);
         }
     }
 }
 
-/*
-   Recognise UTF-8 superscript characters generated
-   by parser_format().
-
-   Returns the number of bytes consumed.
-*/
 static int superscript_at(const char *s, int *digit)
 {
     if((unsigned char)s[0] == 0xC2)
@@ -123,10 +116,6 @@ static int superscript_at(const char *s, int *digit)
     return 0;
 }
 
-/*
-   Draw mathematical text while replacing Unicode
-   superscripts with small raised digits.
-*/
 static void draw_math_text(int x, int y, const char *s)
 {
     char normal[RESULT_SIZE];
@@ -143,9 +132,8 @@ static void draw_math_text(int x, int y, const char *s)
             {
                 normal[normal_length] = '\0';
 
-                dtext(x, y, WHITE, normal);
-
                 int width = 0;
+                dtext(x, y, WHITE, normal);
                 dsize(normal, NULL, &width, NULL);
                 x += width;
 
@@ -154,13 +142,14 @@ static void draw_math_text(int x, int y, const char *s)
 
             if(digit >= 0)
             {
-                draw_tiny_digit(x, y - 4, digit);
-                x += 4;
+                /* Raised, enlarged superscript */
+                draw_tiny_digit(x, y - 6, digit);
+                x += 6;
             }
             else
             {
-                drect(x, y - 2, x + 2, y - 2, WHITE);
-                x += 4;
+                drect(x, y - 3, x + 4, y - 3, WHITE);
+                x += 6;
             }
 
             s += bytes;
@@ -182,16 +171,13 @@ static void draw_math_text(int x, int y, const char *s)
 }
 
 /* --------------------------------------------------
-   GENERAL DISPLAY
+   DISPLAY
    -------------------------------------------------- */
 
 static void background(void)
 {
+    /* No top bar */
     dclear(BG);
-    drect(0, 0, 383, 34, PANEL);
-    dtext(12, 9, CYAN, "MATHLAB");
-    dtext(310, 12, WHITE, "CG50");
-    drect(0, 35, 383, 36, BORDER);
 }
 
 static void footer(void)
@@ -203,30 +189,30 @@ static void footer(void)
 
 static void button(int x, int y, int number)
 {
-    drect(x, y, x + 174, y + 32, PANEL);
-    drect(x, y, x + 2, y + 32, CYAN);
+    drect(x, y, x + 174, y + 39, PANEL);
+    drect(x, y, x + 2, y + 39, CYAN);
 
     char label[] = "F1";
     label[1] = '1' + number;
 
-    dtext(x + 9, y + 5, CYAN, label);
-    dtext(x + 34, y + 5, WHITE, names[number]);
-    dtext(x + 9, y + 20, MUTED, descriptions[number]);
+    dtext(x + 9, y + 7, CYAN, label);
+    dtext(x + 34, y + 7, WHITE, names[number]);
+    dtext(x + 9, y + 23, MUTED, descriptions[number]);
 }
 
 static void menu(void)
 {
     background();
 
-    dtext(12, 46, WHITE, "MATHEMATICAL SYSTEM");
-    dtext(12, 59, MUTED, "Select a module");
+    dtext(12, 10, CYAN, "MATHLAB");
+    dtext(12, 28, MUTED, "MATHEMATICAL SYSTEM");
 
-    button(12, 75, 0);
-    button(198, 75, 1);
-    button(12, 113, 2);
-    button(198, 113, 3);
-    button(12, 151, 4);
-    button(198, 151, 5);
+    button(12, 47, 0);
+    button(198, 47, 1);
+    button(12, 94, 2);
+    button(198, 94, 3);
+    button(12, 141, 4);
+    button(198, 141, 5);
 
     footer();
     dupdate();
@@ -272,7 +258,7 @@ static void remove_last(void)
 }
 
 /* --------------------------------------------------
-   CALCULATION
+   CALCULATIONS
    -------------------------------------------------- */
 
 static void calculate(void)
@@ -369,22 +355,22 @@ static void draw_expression(void)
 {
     background();
 
-    dtext(12, 49, CYAN, "EXPRESSION EVALUATOR");
-    dtext(12, 67, WHITE, "Enter an expression:");
+    dtext(12, 12, CYAN, "EXPRESSION EVALUATOR");
+    dtext(12, 34, WHITE, "Enter an expression:");
 
-    drect(12, 86, 371, 114, PANEL);
-    dtext(18, 96, WHITE,
+    drect(12, 53, 371, 86, PANEL);
+    dtext(18, 64, WHITE,
           input[0] ? input : "Enter expression...");
 
-    dtext(12, 127, MUTED, "Evaluation value: x = 2");
+    dtext(12, 99, MUTED, "Evaluation value: x = 2");
 
     if(show_result)
     {
-        dtext(12, 148, CYAN, "RESULT");
-        dtext(12, 163, WHITE, result_text);
+        dtext(12, 119, CYAN, "RESULT");
+        dtext(12, 139, WHITE, result_text);
     }
 
-    dtext(12, 181, MUTED, "EXE: calculate  DEL: erase");
+    dtext(12, 168, MUTED, "EXE: calculate  DEL: erase");
 
     footer();
     dupdate();
@@ -394,29 +380,29 @@ static void draw_differentiation(void)
 {
     background();
 
-    dtext(12, 49, CYAN, "DIFFERENTIATION");
-    dtext(12, 67, WHITE, "Enter f(x):");
+    dtext(12, 12, CYAN, "DIFFERENTIATION");
+    dtext(12, 34, WHITE, "Enter f(x):");
 
-    drect(12, 86, 371, 114, PANEL);
-    dtext(18, 96, WHITE,
+    drect(12, 53, 371, 86, PANEL);
+    dtext(18, 64, WHITE,
           input[0] ? input : "Enter expression...");
 
-    dtext(12, 127, MUTED, "Derivative: df/dx");
+    dtext(12, 99, MUTED, "Derivative: df/dx");
 
     if(show_result)
     {
-        dtext(12, 148, CYAN, "RESULT");
-        draw_math_text(12, 163, result_text);
+        dtext(12, 119, CYAN, "RESULT");
+        draw_math_text(12, 139, result_text);
     }
 
-    dtext(12, 181, MUTED, "EXE: differentiate  DEL: erase");
+    dtext(12, 168, MUTED, "EXE: differentiate  DEL: erase");
 
     footer();
     dupdate();
 }
 
 /* --------------------------------------------------
-   CALCULATOR KEYBOARD
+   KEYBOARD
    -------------------------------------------------- */
 
 static void input_key(int key, int shift)
@@ -537,12 +523,12 @@ static void module_screen(Module m)
 {
     background();
 
-    dtext(12, 51, CYAN, names[m]);
-    drect(12, 76, 371, 77, BORDER);
-    dtext(12, 91, WHITE, "MODULE STATUS");
-    dtext(12, 112, MUTED, descriptions[m]);
-    dtext(12, 143, WHITE, "Module under development.");
-    dtext(12, 165, MUTED, "Press EXIT to return.");
+    dtext(12, 12, CYAN, names[m]);
+    drect(12, 39, 371, 40, BORDER);
+    dtext(12, 56, WHITE, "MODULE STATUS");
+    dtext(12, 81, MUTED, descriptions[m]);
+    dtext(12, 119, WHITE, "Module under development.");
+    dtext(12, 150, MUTED, "Press EXIT to return.");
 
     footer();
     dupdate();
