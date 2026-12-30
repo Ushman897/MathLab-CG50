@@ -40,22 +40,48 @@ static char result_text[RESULT_SIZE];
 static int show_result;
 
 /* --------------------------------------------------
-   SUPERSCRIPT FONT: 5 x 7 PIXELS
+   MATHEMATICAL DIGITS
    -------------------------------------------------- */
 
-static const unsigned char tiny_digits[10][7] = {
-    {14, 17, 19, 21, 25, 17, 14}, /* 0 */
-    {4, 12, 4, 4, 4, 4, 14},      /* 1 */
-    {14, 17, 1, 2, 4, 8, 31},     /* 2 */
-    {30, 1, 1, 14, 1, 1, 30},     /* 3 */
-    {2, 6, 10, 18, 31, 2, 2},     /* 4 */
-    {31, 16, 16, 30, 1, 1, 30},   /* 5 */
-    {6, 8, 16, 30, 17, 17, 14},   /* 6 */
-    {31, 1, 2, 4, 8, 8, 8},       /* 7 */
-    {14, 17, 17, 14, 17, 17, 14}, /* 8 */
-    {14, 17, 17, 15, 1, 2, 12}    /* 9 */
+/* 5 x 7 digit patterns */
+static const unsigned char digit_patterns[10][7] = {
+    {14, 17, 19, 21, 25, 17, 14},
+    {4, 12, 4, 4, 4, 4, 14},
+    {14, 17, 1, 2, 4, 8, 31},
+    {30, 1, 1, 14, 1, 1, 30},
+    {2, 6, 10, 18, 31, 2, 2},
+    {31, 16, 16, 30, 1, 1, 30},
+    {6, 8, 16, 30, 17, 17, 14},
+    {31, 1, 2, 4, 8, 8, 8},
+    {14, 17, 17, 14, 17, 17, 14},
+    {14, 17, 17, 15, 1, 2, 12}
 };
 
+/* Draw a normal digit at double size: 10 x 14 */
+static void draw_large_digit(int x, int y, int digit)
+{
+    if(digit < 0 || digit > 9)
+        return;
+
+    for(int row = 0; row < 7; row++)
+    {
+        for(int col = 0; col < 5; col++)
+        {
+            if(digit_patterns[digit][row] & (1 << (4 - col)))
+            {
+                drect(
+                    x + col * 2,
+                    y + row * 2,
+                    x + col * 2 + 1,
+                    y + row * 2 + 1,
+                    WHITE
+                );
+            }
+        }
+    }
+}
+
+/* Draw a raised superscript digit: 5 x 7 */
 static void draw_tiny_digit(int x, int y, int digit)
 {
     if(digit < 0 || digit > 9)
@@ -65,13 +91,21 @@ static void draw_tiny_digit(int x, int y, int digit)
     {
         for(int col = 0; col < 5; col++)
         {
-            if(tiny_digits[digit][row] & (1 << (4 - col)))
-                drect(x + col, y + row,
-                      x + col, y + row, WHITE);
+            if(digit_patterns[digit][row] & (1 << (4 - col)))
+            {
+                drect(
+                    x + col,
+                    y + row,
+                    x + col,
+                    y + row,
+                    WHITE
+                );
+            }
         }
     }
 }
 
+/* Detect UTF-8 superscript characters */
 static int superscript_at(const char *s, int *digit)
 {
     if((unsigned char)s[0] == 0xC2)
@@ -116,6 +150,8 @@ static int superscript_at(const char *s, int *digit)
     return 0;
 }
 
+/* Draw mathematical text with enlarged normal digits
+   and raised superscript digits. */
 static void draw_math_text(int x, int y, const char *s)
 {
     char normal[RESULT_SIZE];
@@ -126,6 +162,7 @@ static void draw_math_text(int x, int y, const char *s)
         int digit;
         int bytes = superscript_at(s, &digit);
 
+        /* Superscript */
         if(bytes)
         {
             if(normal_length > 0)
@@ -133,7 +170,7 @@ static void draw_math_text(int x, int y, const char *s)
                 normal[normal_length] = '\0';
 
                 int width = 0;
-                dtext(x, y, WHITE, normal);
+                dtext(x, y + 2, WHITE, normal);
                 dsize(normal, NULL, &width, NULL);
                 x += width;
 
@@ -142,31 +179,51 @@ static void draw_math_text(int x, int y, const char *s)
 
             if(digit >= 0)
             {
-                /* Raised, enlarged superscript */
-                draw_tiny_digit(x, y - 6, digit);
-                x += 6;
+                draw_tiny_digit(x, y - 5, digit);
+                x += 7;
             }
             else
             {
-                drect(x, y - 3, x + 4, y - 3, WHITE);
-                x += 6;
+                drect(x, y - 2, x + 4, y - 2, WHITE);
+                x += 7;
             }
 
             s += bytes;
+            continue;
         }
-        else
-        {
-            if(normal_length < RESULT_SIZE - 1)
-                normal[normal_length++] = *s;
 
+        /* Enlarged normal digit */
+        if(*s >= '0' && *s <= '9')
+        {
+            if(normal_length > 0)
+            {
+                normal[normal_length] = '\0';
+
+                int width = 0;
+                dtext(x, y + 2, WHITE, normal);
+                dsize(normal, NULL, &width, NULL);
+                x += width;
+
+                normal_length = 0;
+            }
+
+            draw_large_digit(x, y, *s - '0');
+            x += 12;
             s++;
+            continue;
         }
+
+        /* Ordinary letters and operators */
+        if(normal_length < RESULT_SIZE - 1)
+            normal[normal_length++] = *s;
+
+        s++;
     }
 
     if(normal_length > 0)
     {
         normal[normal_length] = '\0';
-        dtext(x, y, WHITE, normal);
+        dtext(x, y + 2, WHITE, normal);
     }
 }
 
@@ -176,7 +233,6 @@ static void draw_math_text(int x, int y, const char *s)
 
 static void background(void)
 {
-    /* No top bar */
     dclear(BG);
 }
 
@@ -387,15 +443,11 @@ static void draw_differentiation(void)
     dtext(18, 64, WHITE,
           input[0] ? input : "Enter expression...");
 
-    dtext(12, 99, MUTED, "Derivative: df/dx");
-
     if(show_result)
     {
-        dtext(12, 119, CYAN, "RESULT");
-        draw_math_text(12, 139, result_text);
+        dtext(12, 108, CYAN, "RESULT");
+        draw_math_text(12, 128, result_text);
     }
-
-    dtext(12, 168, MUTED, "EXE: differentiate  DEL: erase");
 
     footer();
     dupdate();
