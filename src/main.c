@@ -45,6 +45,80 @@ static char result_text[RESULT_SIZE];
 static int show_result;
 
 /* --------------------------------------------------
+   NUMBER FORMATTING
+   -------------------------------------------------- */
+
+static void format_display_number(
+    double value,
+    char *buffer,
+    size_t size
+)
+{
+    if(size == 0)
+        return;
+
+    if(!isfinite(value))
+    {
+        snprintf(buffer, size, "Error");
+        return;
+    }
+
+    if(fabs(value) < 0.0000005)
+        value = 0;
+
+    if(fabs(value) > 9000000000.0)
+    {
+        snprintf(buffer, size, "Out of range");
+        return;
+    }
+
+    int negative = value < 0;
+    double absolute = fabs(value);
+
+    long long scaled =
+        (long long)(absolute * 1000000.0 + 0.5);
+
+    long long whole = scaled / 1000000;
+    long long fraction = scaled % 1000000;
+
+    if(fraction == 0)
+    {
+        snprintf(
+            buffer,
+            size,
+            "%s%lld",
+            negative ? "-" : "",
+            whole
+        );
+
+        return;
+    }
+
+    char decimal[16];
+
+    snprintf(
+        decimal,
+        sizeof(decimal),
+        "%06lld",
+        fraction
+    );
+
+    int length = strlen(decimal);
+
+    while(length > 0 && decimal[length - 1] == '0')
+        decimal[--length] = '\0';
+
+    snprintf(
+        buffer,
+        size,
+        "%s%lld.%s",
+        negative ? "-" : "",
+        whole,
+        decimal
+    );
+}
+
+/* --------------------------------------------------
    MATHEMATICAL SYMBOLS AND TEXT RENDERING
    -------------------------------------------------- */
 
@@ -88,7 +162,6 @@ static int superscript_character(
     return 0;
 }
 
-/* Returns the number of visible characters, not UTF-8 bytes. */
 static int math_text_width(const char *text)
 {
     int width = 0;
@@ -160,12 +233,6 @@ static void draw_math_text(
             i += bytes;
             continue;
         }
-
-        /*
-           ASCII characters are drawn individually.
-           UTF-8 characters are passed to dtext as
-           complete sequences rather than separate bytes.
-        */
 
         unsigned char c = (unsigned char)text[i];
 
@@ -260,12 +327,7 @@ static void draw_fraction_expression(
 
         denominator[denominator_length] = '\0';
 
-        snprintf(
-            suffix,
-            sizeof(suffix),
-            "%s",
-            suffix_start
-        );
+        snprintf(suffix, sizeof(suffix), "%s", suffix_start);
     }
     else
     {
@@ -301,13 +363,7 @@ static void draw_fraction_expression(
         numerator
     );
 
-    dline(
-        x,
-        y + 3,
-        x + width,
-        y + 3,
-        color
-    );
+    dline(x, y + 3, x + width, y + 3, color);
 
     draw_math_text(
         denominator_x,
@@ -352,22 +408,12 @@ static void draw_math_expression(
         memcpy(left, text, left_length);
         left[left_length] = '\0';
 
-        draw_math_text(
-            x,
-            y,
-            color,
-            left
-        );
+        draw_math_text(x, y, color, left);
 
         int next_x =
             x + math_text_width(left) + 9;
 
-        draw_math_text(
-            next_x,
-            y,
-            color,
-            "="
-        );
+        draw_math_text(next_x, y, color, "=");
 
         next_x += 14;
 
@@ -381,12 +427,7 @@ static void draw_math_expression(
         return;
     }
 
-    draw_fraction_expression(
-        x,
-        y,
-        color,
-        text
-    );
+    draw_fraction_expression(x, y, color, text);
 }
 
 static void draw_working_line(
@@ -397,7 +438,7 @@ static void draw_working_line(
 {
     if((unsigned char)line[0] == 0xE2 &&
        (unsigned char)line[1] == 0x88 &&
-       (unsigned char)line[2] == 0xab)
+       (unsigned char)line[2] == 0xAB)
     {
         draw_integral_symbol(x + 3, y + 5);
 
@@ -410,12 +451,7 @@ static void draw_working_line(
     }
     else
     {
-        draw_math_expression(
-            x,
-            y + 2,
-            WHITE,
-            line
-        );
+        draw_math_expression(x, y + 2, WHITE, line);
     }
 }
 
@@ -590,42 +626,11 @@ static void calculate(void)
 
     if(status == PARSER_OK)
     {
-        if(!isfinite(answer) ||
-           fabs(answer) > 9000000000.0)
-        {
-            strcpy(result_text, "Result out of range");
-        }
-        else
-        {
-            long long scaled =
-                (long long)(fabs(answer) * 1000000.0 + 0.5);
-
-            long long whole = scaled / 1000000;
-            long long fraction = scaled % 1000000;
-
-            snprintf(
-                result_text,
-                sizeof(result_text),
-                "Result: %s%lld.%06lld",
-                answer < 0 ? "-" : "",
-                whole,
-                fraction
-            );
-
-            int length = strlen(result_text);
-
-            while(length > 0 &&
-                  result_text[length - 1] == '0')
-            {
-                result_text[--length] = '\0';
-            }
-
-            if(length > 0 &&
-               result_text[length - 1] == '.')
-            {
-                result_text[--length] = '\0';
-            }
-        }
+        format_display_number(
+            answer,
+            result_text,
+            sizeof(result_text)
+        );
     }
     else if(status == PARSER_DIV_ZERO)
     {
@@ -678,7 +683,8 @@ static void differentiate(void)
         &parser,
         derivative,
         result_text,
-        sizeof(result_text)))
+        sizeof(result_text)
+    ))
     {
         strcpy(result_text, "Result too complicated");
     }
@@ -917,11 +923,6 @@ static void draw_integration_result(
 
     dtext(12, 29, MUTED, "ANSWER");
 
-    /*
-       Both answer types use the mathematical renderer.
-       This allows fractions and superscripts to display.
-    */
-
     draw_math_expression(
         12,
         48,
@@ -1114,11 +1115,10 @@ static void integration_screen(void)
         }
         else
         {
-            snprintf(
+            format_display_number(
+                answer,
                 result_text,
-                sizeof(result_text),
-                "%.8g",
-                answer
+                sizeof(result_text)
             );
         }
     }
