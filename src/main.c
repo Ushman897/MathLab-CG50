@@ -30,11 +30,13 @@ static const char *names[] = {
 
 static const char *descriptions[] = {
     "Solve equations", "Symbolic derivatives",
-    "Indefinite integrals", "Plot functions",
+    "Definite and indefinite integrals", "Plot functions",
     "Previous calculations", "Preferences"
 };
 
 static Parser parser;
+static IntegralWorking integral_working;
+
 static char input[INPUT_SIZE];
 static char result_text[RESULT_SIZE];
 static int show_result;
@@ -43,7 +45,6 @@ static int show_result;
    MATHEMATICAL DIGITS
    -------------------------------------------------- */
 
-/* 5 x 7 digit patterns */
 static const unsigned char digit_patterns[10][7] = {
     {14, 17, 19, 21, 25, 17, 14},
     {4, 12, 4, 4, 4, 4, 14},
@@ -57,18 +58,14 @@ static const unsigned char digit_patterns[10][7] = {
     {14, 17, 17, 15, 1, 2, 12}
 };
 
-/* Draw a normal digit at double size: 10 x 14 */
 static void draw_large_digit(int x, int y, int digit)
 {
     if(digit < 0 || digit > 9)
         return;
 
     for(int row = 0; row < 7; row++)
-    {
         for(int col = 0; col < 5; col++)
-        {
             if(digit_patterns[digit][row] & (1 << (4 - col)))
-            {
                 drect(
                     x + col * 2,
                     y + row * 2,
@@ -76,23 +73,16 @@ static void draw_large_digit(int x, int y, int digit)
                     y + row * 2 + 1,
                     WHITE
                 );
-            }
-        }
-    }
 }
 
-/* Draw a raised superscript digit: 5 x 7 */
 static void draw_tiny_digit(int x, int y, int digit)
 {
     if(digit < 0 || digit > 9)
         return;
 
     for(int row = 0; row < 7; row++)
-    {
         for(int col = 0; col < 5; col++)
-        {
             if(digit_patterns[digit][row] & (1 << (4 - col)))
-            {
                 drect(
                     x + col,
                     y + row,
@@ -100,12 +90,8 @@ static void draw_tiny_digit(int x, int y, int digit)
                     y + row,
                     WHITE
                 );
-            }
-        }
-    }
 }
 
-/* Detect UTF-8 superscript characters */
 static int superscript_at(const char *s, int *digit)
 {
     if((unsigned char)s[0] == 0xC2)
@@ -150,8 +136,6 @@ static int superscript_at(const char *s, int *digit)
     return 0;
 }
 
-/* Draw mathematical text with enlarged normal digits
-   and raised superscript digits. */
 static void draw_math_text(int x, int y, const char *s)
 {
     char normal[RESULT_SIZE];
@@ -162,7 +146,6 @@ static void draw_math_text(int x, int y, const char *s)
         int digit;
         int bytes = superscript_at(s, &digit);
 
-        /* Superscript */
         if(bytes)
         {
             if(normal_length > 0)
@@ -192,7 +175,6 @@ static void draw_math_text(int x, int y, const char *s)
             continue;
         }
 
-        /* Enlarged normal digit */
         if(*s >= '0' && *s <= '9')
         {
             if(normal_length > 0)
@@ -213,7 +195,6 @@ static void draw_math_text(int x, int y, const char *s)
             continue;
         }
 
-        /* Ordinary letters and operators */
         if(normal_length < RESULT_SIZE - 1)
             normal[normal_length++] = *s;
 
@@ -313,6 +294,62 @@ static void remove_last(void)
     show_result = 0;
 }
 
+static void input_key(int key, int shift)
+{
+    if(shift)
+    {
+        switch(key)
+        {
+            case KEY_DOT: append("="); break;
+            case KEY_SQUARE: append("sqrt("); break;
+            case KEY_LN: append("e^("); break;
+            case KEY_LOG: append("10^("); break;
+
+            default:
+                input_key(key, 0);
+                break;
+        }
+
+        return;
+    }
+
+    switch(key)
+    {
+        case KEY_0: append("0"); break;
+        case KEY_1: append("1"); break;
+        case KEY_2: append("2"); break;
+        case KEY_3: append("3"); break;
+        case KEY_4: append("4"); break;
+        case KEY_5: append("5"); break;
+        case KEY_6: append("6"); break;
+        case KEY_7: append("7"); break;
+        case KEY_8: append("8"); break;
+        case KEY_9: append("9"); break;
+
+        case KEY_XOT: append("x"); break;
+
+        case KEY_ADD: append("+"); break;
+        case KEY_SUB: append("-"); break;
+        case KEY_NEG: append("-"); break;
+        case KEY_MUL: append("*"); break;
+        case KEY_DIV: append("/"); break;
+        case KEY_POWER: append("^"); break;
+        case KEY_SQUARE: append("^2"); break;
+
+        case KEY_DOT: append("."); break;
+        case KEY_LEFTP: append("("); break;
+        case KEY_RIGHTP: append(")"); break;
+
+        case KEY_SIN: append("sin("); break;
+        case KEY_COS: append("cos("); break;
+        case KEY_TAN: append("tan("); break;
+        case KEY_LN: append("ln("); break;
+        case KEY_LOG: append("log("); break;
+
+        default: break;
+    }
+}
+
 /* --------------------------------------------------
    CALCULATIONS
    -------------------------------------------------- */
@@ -396,9 +433,7 @@ static void differentiate(void)
 
     if(!parser_format(&parser, derivative,
                       result_text, sizeof(result_text)))
-    {
         strcpy(result_text, "Result too complicated");
-    }
 
     show_result = 1;
 }
@@ -454,63 +489,333 @@ static void draw_differentiation(void)
 }
 
 /* --------------------------------------------------
-   KEYBOARD
+   INTEGRATION MODE SELECTION
    -------------------------------------------------- */
 
-static void input_key(int key, int shift)
+static int choose_integral_mode(void)
 {
-    if(shift)
+    while(1)
     {
-        switch(key)
-        {
-            case KEY_DOT: append("="); break;
-            case KEY_SQUARE: append("sqrt("); break;
-            case KEY_LN: append("e^("); break;
-            case KEY_LOG: append("10^("); break;
+        background();
 
-            default:
-                input_key(key, 0);
-                break;
+        dtext(12, 12, CYAN, "INTEGRATION");
+        dtext(12, 40, WHITE, "Choose integration type:");
+
+        drect(12, 65, 371, 105, PANEL);
+        dtext(24, 78, CYAN, "F1");
+        dtext(65, 78, WHITE, "Indefinite integral");
+
+        drect(12, 115, 371, 155, PANEL);
+        dtext(24, 128, CYAN, "F2");
+        dtext(65, 128, WHITE, "Definite integral");
+
+        dtext(12, 171, MUTED, "EXIT: return to menu");
+
+        footer();
+        dupdate();
+
+        int key = getkey().key;
+
+        if(key == KEY_F1)
+            return 0;
+
+        if(key == KEY_F2)
+            return 1;
+
+        if(key == KEY_EXIT)
+            return -1;
+    }
+}
+
+/* --------------------------------------------------
+   INPUT PROMPT
+   -------------------------------------------------- */
+
+static void draw_input_prompt(const char *heading,
+                              const char *instruction)
+{
+    background();
+
+    dtext(12, 12, CYAN, heading);
+    dtext(12, 39, WHITE, instruction);
+
+    drect(12, 60, 371, 96, PANEL);
+    dtext(18, 72, WHITE,
+          input[0] ? input : "Enter value...");
+
+    dtext(12, 120, MUTED, "EXE: confirm");
+    dtext(12, 140, MUTED, "DEL: erase");
+    dtext(12, 160, MUTED, "EXIT: cancel");
+
+    footer();
+    dupdate();
+}
+
+static int read_input(const char *heading,
+                      const char *instruction)
+{
+    input[0] = '\0';
+
+    while(1)
+    {
+        draw_input_prompt(heading, instruction);
+
+        key_event_t event = getkey();
+        int key = event.key;
+
+        if(key == KEY_EXIT)
+            return 0;
+
+        if(key == KEY_EXE)
+        {
+            if(input[0])
+                return 1;
+
+            continue;
         }
 
+        if(key == KEY_DEL)
+        {
+            remove_last();
+            continue;
+        }
+
+        if(key == KEY_ACON)
+        {
+            input[0] = '\0';
+            continue;
+        }
+
+        input_key(key, event.shift);
+    }
+}
+
+static int read_bound(const char *heading,
+                      const char *instruction,
+                      double *value)
+{
+    if(!read_input(heading, instruction))
+        return 0;
+
+    int root = parser_parse(&parser, input);
+
+    if(root < 0)
+        return 0;
+
+    double answer;
+
+    if(parser_evaluate(&parser, root, 2.0, &answer) != PARSER_OK)
+        return 0;
+
+    if(!isfinite(answer))
+        return 0;
+
+    *value = answer;
+    return 1;
+}
+
+/* --------------------------------------------------
+   INTEGRATION RESULT
+   -------------------------------------------------- */
+
+static void draw_integration_result(int scroll,
+                                    int definite)
+{
+    background();
+
+    dtext(12, 8, CYAN,
+          definite ? "DEFINITE INTEGRAL" : "INDEFINITE INTEGRAL");
+
+    dtext(12, 29, MUTED, "ANSWER");
+
+    draw_math_text(12, 48, result_text);
+
+    drect(12, 72, 371, 73, BORDER);
+    dtext(12, 80, CYAN, "WORKING");
+
+    int visible = 6;
+    int start = scroll;
+
+    if(start < 0)
+        start = 0;
+
+    if(start > integral_working.count - visible)
+        start = integral_working.count - visible;
+
+    if(start < 0)
+        start = 0;
+
+    for(int i = 0; i < visible; i++)
+    {
+        int line = start + i;
+
+        if(line >= integral_working.count)
+            break;
+
+        draw_math_text(
+            12,
+            101 + i * 14,
+            integral_working.lines[line]
+        );
+    }
+
+    if(integral_working.count > visible)
+    {
+        char position[32];
+
+        snprintf(position, sizeof(position),
+                 "%d/%d",
+                 start + 1,
+                 integral_working.count);
+
+        dtext(325, 174, MUTED, position);
+    }
+
+    dtext(12, 174, MUTED, "UP/DOWN: scroll");
+
+    footer();
+    dupdate();
+}
+
+static void integration_result_screen(int definite)
+{
+    int scroll = 0;
+
+    while(1)
+    {
+        draw_integration_result(scroll, definite);
+
+        int key = getkey().key;
+
+        if(key == KEY_EXIT)
+            return;
+
+        if(key == KEY_DOWN)
+        {
+            if(scroll < integral_working.count - 1)
+                scroll++;
+        }
+
+        if(key == KEY_UP)
+        {
+            if(scroll > 0)
+                scroll--;
+        }
+    }
+}
+
+/* --------------------------------------------------
+   INTEGRATION
+   -------------------------------------------------- */
+
+static void integration_screen(void)
+{
+    int definite = choose_integral_mode();
+
+    if(definite < 0)
+        return;
+
+    if(!read_input("INTEGRATION", "Enter f(x):"))
+        return;
+
+    char expression[INPUT_SIZE];
+    strcpy(expression, input);
+
+    double lower = 0.0;
+    double upper = 0.0;
+
+    if(definite)
+    {
+        if(!read_bound("LOWER LIMIT", "Enter lower limit: ",
+                       &lower))
+        {
+            background();
+            dtext(12, 30, CYAN, "Invalid lower limit");
+            dtext(12, 60, WHITE, "Press EXIT to return.");
+            dupdate();
+            while(getkey().key != KEY_EXIT)
+                ;
+            return;
+        }
+
+        if(!read_bound("UPPER LIMIT", "Enter upper limit: ",
+                       &upper))
+        {
+            background();
+            dtext(12, 30, CYAN, "Invalid upper limit");
+            dtext(12, 60, WHITE, "Press EXIT to return.");
+            dupdate();
+            while(getkey().key != KEY_EXIT)
+                ;
+            return;
+        }
+    }
+
+    int root = parser_parse(&parser, expression);
+
+    if(root < 0)
+    {
+        snprintf(result_text, sizeof(result_text),
+                 "Invalid expression at %d",
+                 parser.error_position + 1);
+
+        memset(&integral_working, 0, sizeof(integral_working));
+        integration_result_screen(definite);
         return;
     }
 
-    switch(key)
+    if(definite)
     {
-        case KEY_0: append("0"); break;
-        case KEY_1: append("1"); break;
-        case KEY_2: append("2"); break;
-        case KEY_3: append("3"); break;
-        case KEY_4: append("4"); break;
-        case KEY_5: append("5"); break;
-        case KEY_6: append("6"); break;
-        case KEY_7: append("7"); break;
-        case KEY_8: append("8"); break;
-        case KEY_9: append("9"); break;
+        double answer;
 
-        case KEY_XOT: append("x"); break;
-
-        case KEY_ADD: append("+"); break;
-        case KEY_SUB: append("-"); break;
-        case KEY_NEG: append("-"); break;
-        case KEY_MUL: append("*"); break;
-        case KEY_DIV: append("/"); break;
-        case KEY_POWER: append("^"); break;
-        case KEY_SQUARE: append("^2"); break;
-
-        case KEY_DOT: append("."); break;
-        case KEY_LEFTP: append("("); break;
-        case KEY_RIGHTP: append(")"); break;
-
-        case KEY_SIN: append("sin("); break;
-        case KEY_COS: append("cos("); break;
-        case KEY_TAN: append("tan("); break;
-        case KEY_LN: append("ln("); break;
-        case KEY_LOG: append("log("); break;
-
-        default: break;
+        if(!parser_integrate_definite(
+            &parser,
+            root,
+            lower,
+            upper,
+            &integral_working,
+            &answer))
+        {
+            strcpy(result_text, "Cannot integrate expression");
+            integral_working.count = 0;
+        }
+        else
+        {
+            snprintf(result_text, sizeof(result_text),
+                     "%.8g", answer);
+        }
     }
+    else
+    {
+        int antiderivative =
+            parser_integrate(&parser, root, &integral_working);
+
+        if(antiderivative < 0)
+        {
+            strcpy(result_text, "Cannot integrate expression");
+            integral_working.count = 0;
+        }
+        else
+        {
+            char formatted[RESULT_SIZE];
+
+            if(parser_format(
+                &parser,
+                antiderivative,
+                formatted,
+                sizeof(formatted)))
+            {
+                snprintf(result_text, sizeof(result_text),
+                         "%s + C", formatted);
+            }
+            else
+            {
+                strcpy(result_text, "Result too complicated");
+            }
+        }
+    }
+
+    integration_result_screen(definite);
 }
 
 /* --------------------------------------------------
@@ -607,6 +912,8 @@ int main(void)
             expression_screen(0);
         else if(selected == DIFFERENTIATE)
             expression_screen(1);
+        else if(selected == INTEGRATE)
+            integration_screen();
         else if(selected >= 0)
         {
             module_screen((Module)selected);
