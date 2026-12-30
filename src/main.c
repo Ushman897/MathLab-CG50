@@ -39,6 +39,152 @@ static char input[INPUT_SIZE];
 static char result_text[RESULT_SIZE];
 static int show_result;
 
+/* --------------------------------------------------
+   SMALL SUPERSCRIPT FONT
+   -------------------------------------------------- */
+
+static const unsigned char tiny_digits[10][5] = {
+    {7, 5, 5, 5, 7}, /* 0 */
+    {2, 6, 2, 2, 7}, /* 1 */
+    {7, 1, 7, 4, 7}, /* 2 */
+    {7, 1, 7, 1, 7}, /* 3 */
+    {5, 5, 7, 1, 1}, /* 4 */
+    {7, 4, 7, 1, 7}, /* 5 */
+    {7, 4, 7, 5, 7}, /* 6 */
+    {7, 1, 1, 1, 1}, /* 7 */
+    {7, 5, 7, 5, 7}, /* 8 */
+    {7, 5, 7, 1, 7}  /* 9 */
+};
+
+/* Draw one small digit using individual pixels. */
+static void draw_tiny_digit(int x, int y, int digit)
+{
+    if(digit < 0 || digit > 9)
+        return;
+
+    for(int row = 0; row < 5; row++)
+    {
+        for(int col = 0; col < 3; col++)
+        {
+            if(tiny_digits[digit][row] & (1 << (2 - col)))
+                drect(x + col, y + row,
+                      x + col, y + row, WHITE);
+        }
+    }
+}
+
+/*
+   Recognise UTF-8 superscript characters generated
+   by parser_format().
+
+   Returns the number of bytes consumed.
+*/
+static int superscript_at(const char *s, int *digit)
+{
+    if((unsigned char)s[0] == 0xC2)
+    {
+        if((unsigned char)s[1] == 0xB9)
+        {
+            *digit = 1;
+            return 2;
+        }
+
+        if((unsigned char)s[1] == 0xB2)
+        {
+            *digit = 2;
+            return 2;
+        }
+
+        if((unsigned char)s[1] == 0xB3)
+        {
+            *digit = 3;
+            return 2;
+        }
+    }
+
+    if((unsigned char)s[0] == 0xE2 &&
+       (unsigned char)s[1] == 0x81)
+    {
+        unsigned char c = (unsigned char)s[2];
+
+        if(c >= 0xB0 && c <= 0xB9)
+        {
+            *digit = c - 0xB0;
+            return 3;
+        }
+
+        if(c == 0xBB)
+        {
+            *digit = -1;
+            return 3;
+        }
+    }
+
+    return 0;
+}
+
+/*
+   Draw mathematical text while replacing Unicode
+   superscripts with small raised digits.
+*/
+static void draw_math_text(int x, int y, const char *s)
+{
+    char normal[RESULT_SIZE];
+    int normal_length = 0;
+
+    while(*s)
+    {
+        int digit;
+        int bytes = superscript_at(s, &digit);
+
+        if(bytes)
+        {
+            if(normal_length > 0)
+            {
+                normal[normal_length] = '\0';
+
+                dtext(x, y, WHITE, normal);
+
+                int width = 0;
+                dsize(normal, NULL, &width, NULL);
+                x += width;
+
+                normal_length = 0;
+            }
+
+            if(digit >= 0)
+            {
+                draw_tiny_digit(x, y - 4, digit);
+                x += 4;
+            }
+            else
+            {
+                drect(x, y - 2, x + 2, y - 2, WHITE);
+                x += 4;
+            }
+
+            s += bytes;
+        }
+        else
+        {
+            if(normal_length < RESULT_SIZE - 1)
+                normal[normal_length++] = *s;
+
+            s++;
+        }
+    }
+
+    if(normal_length > 0)
+    {
+        normal[normal_length] = '\0';
+        dtext(x, y, WHITE, normal);
+    }
+}
+
+/* --------------------------------------------------
+   GENERAL DISPLAY
+   -------------------------------------------------- */
+
 static void background(void)
 {
     dclear(BG);
@@ -100,6 +246,10 @@ static int selected_module(int key)
     }
 }
 
+/* --------------------------------------------------
+   INPUT
+   -------------------------------------------------- */
+
 static void append(const char *s)
 {
     size_t used = strlen(input);
@@ -120,6 +270,10 @@ static void remove_last(void)
 
     show_result = 0;
 }
+
+/* --------------------------------------------------
+   CALCULATION
+   -------------------------------------------------- */
 
 static void calculate(void)
 {
@@ -207,6 +361,10 @@ static void differentiate(void)
     show_result = 1;
 }
 
+/* --------------------------------------------------
+   EXPRESSION SCREENS
+   -------------------------------------------------- */
+
 static void draw_expression(void)
 {
     background();
@@ -248,7 +406,7 @@ static void draw_differentiation(void)
     if(show_result)
     {
         dtext(12, 148, CYAN, "RESULT");
-        dtext(12, 163, WHITE, result_text);
+        draw_math_text(12, 163, result_text);
     }
 
     dtext(12, 181, MUTED, "EXE: differentiate  DEL: erase");
@@ -256,6 +414,10 @@ static void draw_differentiation(void)
     footer();
     dupdate();
 }
+
+/* --------------------------------------------------
+   CALCULATOR KEYBOARD
+   -------------------------------------------------- */
 
 static void input_key(int key, int shift)
 {
@@ -312,6 +474,10 @@ static void input_key(int key, int shift)
         default: break;
     }
 }
+
+/* --------------------------------------------------
+   SCREEN LOOP
+   -------------------------------------------------- */
 
 static void expression_screen(int differentiation)
 {
@@ -381,6 +547,10 @@ static void module_screen(Module m)
     footer();
     dupdate();
 }
+
+/* --------------------------------------------------
+   MAIN
+   -------------------------------------------------- */
 
 int main(void)
 {
